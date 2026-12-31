@@ -2,7 +2,10 @@
 from pathlib import Path
 import subprocess,re,hashlib,yaml,tempfile,json
 from batch4_accepted_source import BASE,verify4,before4
+from battery_stage1_accepted_source import battery_paths
+subprocess.run(['python3','scripts/verify-battery-stage1.py'],check=True)
 m=verify4();changed=set(subprocess.check_output(['git','diff','--name-only',BASE]).decode().splitlines())|set(subprocess.check_output(['git','ls-files','--others','--exclude-standard']).decode().splitlines())
+changed-=battery_paths()-set(m['approved_paths'])
 assert changed==set(m['approved_paths']),changed^set(m['approved_paths'])
 runtime={'index.html','js/app.js','js/nh7-appearance-personalization-v514.js','js/nh7-notification-intents-wave4.js','js/nh7-push-account-bind-v364.js','js/nh7-settings-account-v252.js','js/nh7-settings-controller-v403.js','js/nh7-theme-studio-v453.js','sw-release-core-v403.js','css/nh7-settings-appearance-batch4.css','js/nh7-settings-batch4.js','js/nh7-settings-storage-batch4.js'}
 assert {p for p in changed if p.startswith(('js/','css/')) or p.endswith('.html') or p=='sw-release-core-v403.js'}==runtime

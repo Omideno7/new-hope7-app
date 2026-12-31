@@ -1,0 +1,12 @@
+"""Stage 1 narrow UI delta: exact prior checkpoint for historical gates."""
+from pathlib import Path
+from functools import lru_cache
+import subprocess
+BASE='0cb8fc2b507c2e3764c002d84b81d95c5271448c'
+RUNTIME='js/nh7-registration-canonical-v353.js'
+EXISTING={RUNTIME,'docs/RELEASE_ROADMAP_2026_2027_FA.md','scripts/batch4_accepted_source.py','scripts/verify-batch4-safety.py'}
+NEW={'scripts/battery_stage1_accepted_source.py','scripts/verify-battery-stage1.cjs','scripts/verify-battery-stage1.py'}
+@lru_cache(maxsize=None)
+def before_battery(p):return subprocess.check_output(['git','show',BASE+':'+p])
+def prior_battery_bytes(p):return before_battery(p) if p in EXISTING else Path(p).read_bytes()
+def battery_paths():return EXISTING|NEW
