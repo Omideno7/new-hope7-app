@@ -6,7 +6,8 @@ BASE='0cb8fc2b507c2e3764c002d84b81d95c5271448c'
 RUNTIME='js/nh7-registration-canonical-v353.js'
 READER='js/nh7-book-reader-v283.js'
 EXISTING={RUNTIME,READER,'docs/RELEASE_ROADMAP_2026_2027_FA.md','scripts/batch4_accepted_source.py','scripts/verify-batch4-safety.py'}
-NEW={'scripts/battery_stage1_accepted_source.py','scripts/verify-battery-stage1.cjs','scripts/verify-battery-stage1.py','scripts/verify-battery-reader.cjs'}
+RETRY_REVIEW='supabase/review/school-progression-v580/retry-policy.sql'
+NEW={'scripts/battery_stage1_accepted_source.py','scripts/verify-battery-stage1.cjs','scripts/verify-battery-stage1.py','scripts/verify-battery-reader.cjs','scripts/build-school-retry-policy.py','scripts/verify-school-retry-policy.cjs',RETRY_REVIEW}
 @lru_cache(maxsize=None)
 def before_battery(p):return subprocess.check_output(['git','show',BASE+':'+p])
 def prior_battery_bytes(p):return before_battery(p) if p in EXISTING else Path(p).read_bytes()
