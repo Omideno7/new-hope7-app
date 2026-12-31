@@ -46,7 +46,7 @@ async function catalogBundle(){
 }
 async function loadCatalog(force=false){
   if(catalogBusy||(!force&&Date.now()-lastCatalog<15000))return;
-  catalogBusy=true;
+  catalogBusy=true;lastCatalog=Date.now();
   try{
     const bundle=await catalogBundle();
     const rows=Array.isArray(bundle?.items)?bundle.items.filter(row=>row.reader_available):[];
@@ -85,7 +85,8 @@ function decorate(){
     if(row.reader_mode==='text')fileButton.style.display='none';
     else{
       fileButton.style.display='';
-      fileButton.textContent='📄 '+L('فایل اصلی','Original file','Izvorna datoteka');
+      const fileCopy='📄 '+L('فایل اصلی','Original file','Izvorna datoteka');
+      if(fileButton.textContent!==fileCopy)fileButton.textContent=fileCopy;
       fileButton.classList.remove('primary-btn');
       fileButton.classList.add('secondary-btn');
     }
@@ -267,9 +268,13 @@ document.addEventListener('keydown',event=>{if(event.key==='Escape'&&modal)close
 window.addEventListener('beforeunload',savePosition);
 window.addEventListener('change',event=>{if(['langSelect','settingsLang'].includes(event.target?.id))setTimeout(refreshReaderCopy,0)},true);
 window.addEventListener('online',()=>loadCatalog(true));
-const observer=new MutationObserver(()=>{if(document.querySelector('[data-library-open]'))loadCatalog();decorate()});
+function scanLibrary(){
+  if(document.hidden||!document.querySelector('[data-library-open]'))return;
+  loadCatalog();decorate();
+}
+const observer=new MutationObserver(scanLibrary);
 observer.observe(document.documentElement,{childList:true,subtree:true});
-setInterval(()=>{if(document.querySelector('[data-library-open]'))loadCatalog();decorate()},4000);
+if(window.NH7PerformanceWave1?.visibleLoop)window.NH7PerformanceWave1.visibleLoop(scanLibrary,4000);else setInterval(scanLibrary,4000);
 installStyle();
 setTimeout(()=>loadCatalog(true),700);
 window.NH7_OPEN_BOOK=openBook;
