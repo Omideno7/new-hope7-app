@@ -9,6 +9,10 @@
       "before": null,
       "after": "02404d71e7c282018bd24b73cea483f8d7f2feaf59ccbe0824f374c0e32f5302"
     },
+    "docs/RELEASE_ROADMAP_2026_2027_FA.md": {
+      "before": "53394ebfda3b754fed598c230b4f4c624b20f92166fddbe9cb5af2c2a847d4c8",
+      "after": "143af5b68e29d8a90cded9431ffa11a67d95e91e00a1444020e06fca1ee18838"
+    },
     "docs/qa/WAVE8_PHYSICAL_FIX_BATCH4_AUDIT.md": {
       "before": null,
       "after": "f5fcf5b14b8d63b8ad9960c53462ef949caf5f8356299170755c86d03f6045da"
@@ -105,6 +109,7 @@
   "approved_paths": [
     ".github/workflows/validate-develop.yml",
     "css/nh7-settings-appearance-batch4.css",
+    "docs/RELEASE_ROADMAP_2026_2027_FA.md",
     "docs/qa/WAVE8_PHYSICAL_FIX_BATCH4_AUDIT.md",
     "docs/qa/WAVE8_PHYSICAL_FIX_BATCH4_REPORT.md",
     "index.html",
