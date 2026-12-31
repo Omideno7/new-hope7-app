@@ -76,7 +76,7 @@
 ### 2026-12-31: آغاز مرحله ۱
 
 - PASS: [Validate Develop #178](https://github.com/Omideno7/new-hope7-app/actions/runs/53032917795) برای `0cb8fc2b507c2e3764c002d84b81d95c5271448c`؛ synthetic 60s visible/hidden و پخش صوت بدون درخواست اضافی؛ 8 interval فعال، 144 callback طی 62 ثانیه بعد از reconnect. این اندازه‌گیری مرورگر/fixture، نه انرژی native واقعی است.
-- اصلاح هدفمند فرم ثبت‌نام: DOM writeهای یکسان دوباره انجام نمی‌شوند تا چرخهٔ MutationObserver/timeout خودتحریک متوقف شود؛ polling UI در پس‌زمینه متوقف، در بازگشت فعال می‌شود. هیچ تغییر در validation، ثبت درخواست، دسترسی، RLS یا دادهٔ کاربر. PASS آزمون مقایسه‌ای قطعی: 30 اسکن UI با وضعیت یکسان، 90 DOM write در baseline و صفر پس از اصلاح؛ تغییر رمز/زبان و توقف/بازگشت interval و عدم درخواست شبکه تأیید شد. تست‌های محلی Batch4، Batch3B/3A، School، Wave8 و performance-wave1 موفق؛ CI کامل نسخهٔ جدید و تست فیزیکی هنوز لازم است. مرحله هنوز تکمیل نهایی نشده است.
+- اصلاح هدفمند فرم ثبت‌نام: DOM writeهای یکسان دوباره انجام نمی‌شوند تا چرخهٔ MutationObserver/timeout خودتحریک متوقف شود؛ polling UI در پس‌زمینه متوقف، در بازگشت فعال می‌شود. هیچ تغییر در validation، ثبت درخواست، دسترسی، RLS یا دادهٔ کاربر. PASS آزمون مقایسه‌ای قطعی: 30 اسکن UI با وضعیت یکسان، 90 DOM write در baseline و صفر پس از اصلاح؛ تغییر رمز/زبان و توقف/بازگشت interval و عدم درخواست شبکه تأیید شد. تست‌های محلی Batch4، Batch3B/3A، School، Wave8 و performance-wave1 موفق؛ CI #179 در import مسیر namespace مربوط به تست offline متوقف شد؛ import مستقل و package هر دو اصلاح شدند، آزمون‌های offline و scope مجدد اجرا می‌شوند. CI کامل نسخهٔ جدید و تست فیزیکی هنوز لازم است. مرحله هنوز تکمیل نهایی نشده است.
 
 ### تاریخچهٔ قبلی
 

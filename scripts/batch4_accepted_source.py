@@ -2,7 +2,10 @@
 from pathlib import Path
 import hashlib,json,subprocess
 from functools import lru_cache
-from battery_stage1_accepted_source import prior_battery_bytes,battery_paths
+if __package__:
+ from .battery_stage1_accepted_source import prior_battery_bytes,battery_paths
+else:
+ from battery_stage1_accepted_source import prior_battery_bytes,battery_paths
 BASE='eef4e4fe365f50fe5b859e4e4acbc064c6a30cc0'
 @lru_cache(maxsize=None)
 def before4(p):return subprocess.check_output(['git','show',BASE+':'+p])
