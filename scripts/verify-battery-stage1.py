@@ -25,7 +25,7 @@ exact('scripts/verify-batch4-safety.py',[
  ('m=verify4();changed=',"from battery_stage1_accepted_source import battery_paths\nsubprocess.run(['python3','scripts/verify-battery-stage1.py'],check=True)\nm=verify4();changed="),
  ("assert changed==set(m['approved_paths']),changed^set(m['approved_paths'])","changed-=battery_paths()-set(m['approved_paths'])\nassert changed==set(m['approved_paths']),changed^set(m['approved_paths'])")
 ])
-assert DATE_FIXTURES=={'scripts/verify-batch1-browser.cjs','scripts/verify-batch2-browser.cjs'}
+assert DATE_FIXTURES=={'scripts/verify-batch1-browser.cjs','scripts/verify-batch2-browser.cjs','scripts/fixtures/wave6-user.cjs','scripts/verify-batch3b-browser.cjs'}
 assert EXISTING==DATE_FIXTURES|{RUNTIME,READER,'docs/RELEASE_ROADMAP_2026_2027_FA.md','scripts/batch4_accepted_source.py','scripts/verify-batch4-safety.py'}
 assert NEW=={'scripts/battery_stage1_accepted_source.py','scripts/verify-battery-stage1.cjs','scripts/verify-battery-stage1.py','scripts/verify-battery-reader.cjs','scripts/build-school-retry-policy.py','scripts/verify-school-retry-policy.cjs','supabase/review/school-progression-v580/retry-policy.sql'}
 # Second narrow performance delta: retain all authority, openBook and server checks.
@@ -46,7 +46,7 @@ print('PASS exact Stage 1 UI/polling scope plus independently verified review-on
 
 # Unrelated navigation and password fixtures must not depend on today's feast.
 # Fixed Date leaves real timers/events and every existing assertion intact.
-# The separate Batch3B Christmas/neutral-date celebration regression is unchanged.
+# The separate Batch3B Christmas/neutral-date assertions are retained and January 1 is explicitly exercised.
 exact('scripts/verify-batch1-browser.cjs',[
  ("p.on('dialog',d=>d.accept());await f.ready(p,base);","p.on('dialog',d=>d.accept());await p.clock.setFixedTime(new Date('2026-10-18T12:00:00Z'));await f.ready(p,base);"),
  ("const ep=await ec.newPage();await f.ready(ep,base);","const ep=await ec.newPage();await ep.clock.setFixedTime(new Date('2026-10-18T12:00:00Z'));await f.ready(ep,base);")
@@ -55,5 +55,6 @@ exact('scripts/verify-batch2-browser.cjs',[
  ("p=await ctx.newPage();await f.ready(p,base);","p=await ctx.newPage();await p.clock.setFixedTime(new Date('2026-10-18T12:00:00Z'));await f.ready(p,base);")
 ])
 for path in DATE_FIXTURES:subprocess.run(['node','--check',path],check=True)
-assert Path('scripts/verify-batch3b-browser.cjs').read_bytes()==before_battery('scripts/verify-batch3b-browser.cjs')
-print('PASS exact date-only browser-fixture stabilization: all assertions preserved, calendar coverage unchanged.')
+exact('scripts/fixtures/wave6-user.cjs',[('async function seed(ctx,uid=A){await ctx.addInitScript(({uid,session})=>{', 'async function seed(ctx,uid=A,{feastAcknowledged=true}={}){await ctx.addInitScript(({uid,session,feastAcknowledged,actors})=>{'), ("localStorage.setItem('nh7_lang','en')}window.__hidden=false;", "localStorage.setItem('nh7_lang','en')}\n // General synthetic UI/energy scenarios represent users who have already\n // acknowledged today's optional feast. Keep real clocks, timers and expiry.\n // Dedicated feast tests opt out and exercise the real modal.\n if(feastAcknowledged){const d=new Date(),day=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');for(const owner of actors){const key='nh7_feast_seen_v464:'+encodeURIComponent(owner)+':'+day;if(localStorage.getItem(key)!=='1')localStorage.setItem(key,'1')}}\n window.__hidden=false;"), ('},{uid,session:session(uid)})}', "},{uid,session:session(uid),feastAcknowledged,actors:[...new Set([A,B,uid,'guest'])]})}")])
+exact('scripts/verify-batch3b-browser.cjs',[('await f.seed(c);await c.addInitScript(uid=>', 'await f.seed(c,f.A,{feastAcknowledged:false});await c.addInitScript(uid=>'), ('assert.ok(!api.calls.some(x=>/calendar|analytics|listening_session/.test(x.name)));await c.close();', "assert.ok(!api.calls.some(x=>/calendar|analytics|listening_session/.test(x.name)));\n// Actual first-of-year modal remains enabled and dismissible (no fixture pre-acknowledgment).\nawait p.clock.setFixedTime(new Date('2027-01-01T12:00:00Z'));await p.evaluate(()=>{NH7_NAVIGATE('home');document.activeElement?.blur();NH7_CELEBRATIONS_V464.run()});await p.waitForSelector('.nh7-celebration-dialog464');assert.equal(await p.evaluate(()=>NH7_CELEBRATIONS_V464.eventFor().id),'holy_name');assert.equal(await p.locator('.nh7-celebration-dialog464 h2').innerText(),await p.evaluate(()=>NH7_CELEBRATIONS_V464.eventFor().title));assert.equal(await p.locator('#appShell').evaluate(e=>e.inert),true);await p.locator('.nh7-celebration-close464').click();assert.equal(await p.locator('#appShell').evaluate(e=>e.inert),false);await p.evaluate(()=>NH7_CELEBRATIONS_V464.run());assert.equal(await p.locator('.nh7-celebration-modal464').count(),0,'January 1 acknowledgment is once per actor/day');await c.close();")])
+print('PASS exact date-only browser-fixture stabilization: all assertions preserved, explicit January 1 calendar coverage added.')
