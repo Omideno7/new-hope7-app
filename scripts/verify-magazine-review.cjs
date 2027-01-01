@@ -103,6 +103,57 @@ const OWNER='00000000-0000-4000-8000-000000000001',MEMBER='00000000-0000-4000-80
  const delayed=createMagazineVerificationGateway({allowedOrigins:[origin],verifiedUser:async()=>({id:OWNER}),prepare:async()=>{await new Promise(r=>setTimeout(r,25));return true},attest:async()=>{throw Error('must never attest')},inspectPdf:inspected,fetchImpl:async()=>{throw Error('must never fetch')},deadlineMs:5});
  reply=await delayed(new Request('https://edge.example.invalid/verify',{method:'POST',headers:{Origin:origin,Authorization:'Bearer signed-test-token','Content-Type':'application/json'},body:JSON.stringify(requestBody)}));assert.equal(reply.status,409);
  console.log('PASS pure owner attestation gateway: strict bounded request/CORS/auth, current service permit, website no credential, bad file/stale receipt/deadline fail closed.');
+ const {createMagazineVerificationTransport}=await import('../supabase/review/magazine-public-v582/verify-transport.mjs');
+ const projectURL='https://abcdefghijklmnopqrst.supabase.co',pub='sb_publishable_test',service='sb_secret_test',signed='abc.def.ghi',signedOther='aaa.bbb.ccc';
+ let transportMode='ok',trace=[],authCount=0;
+ const providerMock=async(url,opts)=>{
+  trace.push({url,method:opts.method,headers:opts.headers,body:opts.body});
+  assert.equal(opts.redirect,'error');assert.equal(opts.credentials,'omit');assert.equal(opts.cache,'no-store');
+  if(url===projectURL+'/auth/v1/user'){
+   authCount++;assert.equal(opts.method,'GET');assert.equal(opts.headers.apikey,pub);assert.equal(opts.body,undefined);
+   assert.ok(['Bearer '+signed,'Bearer '+signedOther].includes(opts.headers.Authorization));
+   if(transportMode==='auth-timeout')return new Promise(()=>{});
+   if(transportMode==='auth-oversize')return new Response('x'.repeat(65537),{headers:{'Content-Type':'application/json'}});
+   if(transportMode==='auth-redirect'){const r=Response.json({id:OWNER});Object.defineProperty(r,'redirected',{value:true});return r}
+   if(transportMode==='auth-wrong-mime')return new Response(JSON.stringify({id:OWNER}));
+   if(transportMode==='auth-revoked'&&authCount===2)return Response.json({message:'SECRET'},{status:401});
+   return Response.json({id:transportMode==='auth-changed'&&authCount===2||opts.headers.Authorization==='Bearer '+signedOther?MEMBER:OWNER,user_metadata:{role:'owner'}});
+  }
+  if(url.startsWith(projectURL+'/rest/v1/rpc/')){
+   assert.equal(opts.headers.apikey,service);assert.equal(opts.headers.Authorization,undefined);assert.equal(opts.method,'POST');
+   const a=JSON.parse(opts.body);assert.ok([OWNER,MEMBER].includes(a.p_actor));assert.equal(a.p_sha,meta.sha);
+   if(url.endsWith('/nh7_service_prepare_magazine_verification_v582'))return Response.json(transportMode!=='denied');
+   assert.ok(url.endsWith('/nh7_service_attest_magazine_draft_v582'));
+   if(transportMode==='attest-timeout')return new Promise(()=>{});
+   return Response.json({contract:582,verified:true,month:a.p_month,language:a.p_language,sha:a.p_sha});
+  }
+  assert.ok([paths.pdf,paths.cover].includes(url));assert.equal(opts.headers,undefined);
+  return fetchImpl(url,opts);
+ };
+ const makeTransport=(overrides={})=>createMagazineVerificationTransport({projectURL,publishableKey:pub,serviceKey:service,allowedOrigins:[origin],inspectPdf:inspected,fetchImpl:providerMock,...overrides});
+ const transport=makeTransport(),transportReq=(token=signed)=>new Request('https://edge.example.invalid/verify',{method:'POST',headers:{Origin:origin,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(requestBody)});
+ const resetTransport=(m)=>{transportMode=m;trace=[];authCount=0};
+ assert.throws(()=>makeTransport({projectURL:'https://evil.invalid'}),/invalid_verification_transport/);
+ assert.throws(()=>makeTransport({publishableKey:service}),/invalid_verification_transport/);
+ assert.throws(()=>makeTransport({serviceKey:pub}),/invalid_verification_transport/);
+ assert.throws(()=>makeTransport({inspectPdf:null}),/invalid_verification_transport/);
+ resetTransport('ok');reply=await transport(transportReq());assert.equal(reply.status,200);assert.equal(authCount,2);
+ assert.deepEqual(trace.map(t=>t.url),[projectURL+'/auth/v1/user',projectURL+'/rest/v1/rpc/nh7_service_prepare_magazine_verification_v582',paths.pdf,paths.cover,projectURL+'/auth/v1/user',projectURL+'/rest/v1/rpc/nh7_service_attest_magazine_draft_v582']);
+ assert.deepEqual(JSON.parse(trace[1].body),JSON.parse(trace[5].body));
+ resetTransport('ok');assert.equal((await transport(transportReq('not-jwt'))).status,401);assert.equal(trace.length,0);
+ for(const m of ['auth-oversize','auth-redirect','auth-wrong-mime']){resetTransport(m);assert.equal((await transport(transportReq())).status,401);assert.equal(trace.length,1)}
+ resetTransport('denied');assert.equal((await transport(transportReq())).status,429);assert.equal(trace.length,2);
+ for(const m of ['auth-changed','auth-revoked']){resetTransport(m);reply=await transport(transportReq());assert.equal(reply.status,409);assert.equal(trace.length,5);assert.ok(!(await reply.text()).includes('SECRET'))}
+ resetTransport('auth-timeout');assert.equal((await makeTransport({providerTimeoutMs:15})(transportReq())).status,401);assert.equal(trace.length,1);
+ resetTransport('attest-timeout');assert.equal((await makeTransport({providerTimeoutMs:15})(transportReq())).status,409);assert.equal(trace.filter(t=>t.url.endsWith('/nh7_service_attest_magazine_draft_v582')).length,1);
+ resetTransport('ok');const concurrent=await Promise.all([transport(transportReq()),transport(transportReq(signedOther))]);assert.ok(concurrent.every(r=>r.status===200));assert.deepEqual(trace.filter(t=>t.url.endsWith('/nh7_service_attest_magazine_draft_v582')).map(t=>JSON.parse(t.body).p_actor).sort(),[OWNER,MEMBER].sort());
+ // Legacy service JWT is forwarded only to the two service RPCs.
+ const legacy='legacy.service.jwt';const legacyTransport=makeTransport({serviceKey:legacy,fetchImpl:async(url,opts)=>{
+  if(url.startsWith(projectURL+'/rest/v1/rpc/')){assert.equal(opts.headers.apikey,legacy);assert.equal(opts.headers.Authorization,'Bearer '+legacy);return providerMock(url,{...opts,headers:{...opts.headers,apikey:service,Authorization:undefined}})}
+  return providerMock(url,opts);
+ }});
+ resetTransport('ok');assert.equal((await legacyTransport(transportReq())).status,200);
+ console.log('PASS concrete server-only Auth/PostgREST transport: fixed project, verified identity and recheck, bounded no-redirect responses, credential separation, independent requests and no retry of ambiguous writes.');
  console.log('PASS pure trusted asset verifier: fixed public source paths, bounded exact PDF/cover hashes, page inspector required, no redirect/auth or writes.');
  if(process.env.NH7_MAGAZINE_ORIGINAL_DIR){
   const dir=process.env.NH7_MAGAZINE_ORIGINAL_DIR,path=require('node:path'),{execFileSync}=require('node:child_process');
