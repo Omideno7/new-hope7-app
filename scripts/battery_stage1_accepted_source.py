@@ -5,7 +5,7 @@ import subprocess
 BASE='0cb8fc2b507c2e3764c002d84b81d95c5271448c'
 RUNTIME='js/nh7-registration-canonical-v353.js'
 READER='js/nh7-book-reader-v283.js'
-DATE_FIXTURES={'scripts/verify-batch1-browser.cjs','scripts/verify-batch2-browser.cjs','scripts/fixtures/wave6-user.cjs','scripts/verify-batch3b-browser.cjs'}
+DATE_FIXTURES={'scripts/verify-batch1-browser.cjs','scripts/verify-batch2-browser.cjs','scripts/fixtures/wave6-user.cjs','scripts/verify-batch3b-browser.cjs','scripts/verify-performance-wave1-browser.cjs','scripts/verify-local-first-wave2-browser.cjs'}
 EXISTING=DATE_FIXTURES|{RUNTIME,READER,'docs/RELEASE_ROADMAP_2026_2027_FA.md','scripts/batch4_accepted_source.py','scripts/verify-batch4-safety.py'}
 RETRY_REVIEW='supabase/review/school-progression-v580/retry-policy.sql'
 NEW={'scripts/battery_stage1_accepted_source.py','scripts/verify-battery-stage1.cjs','scripts/verify-battery-stage1.py','scripts/verify-battery-reader.cjs','scripts/build-school-retry-policy.py','scripts/verify-school-retry-policy.cjs',RETRY_REVIEW}

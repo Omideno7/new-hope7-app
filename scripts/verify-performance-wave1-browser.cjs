@@ -9,6 +9,8 @@ const session={access_token:'e30.'+Buffer.from(JSON.stringify({exp:4102444800,su
  let catalog={items:[{id:'public',audience:'public',resource_type:'library',reader_mode:'text',title_en:'Book before',title_fa:'کتاب',title_hr:'Knjiga',collection_id:'collection'}],collections:[{id:'collection',audience:'public',title_en:'Collection',title_fa:'مجموعه',title_hr:'Zbirka'}]},counts={};
  await ctx.addInitScript(session=>{
   localStorage.setItem('nh7_user_session_v170',JSON.stringify(session));localStorage.setItem('nh7_school_access',JSON.stringify({status:'approved',email:session.user.email}));localStorage.setItem('nh7_lang','en');
+  // The synthetic audio/Library scenario begins after the optional feast is acknowledged.
+  const day=new Date(),date=[day.getFullYear(),String(day.getMonth()+1).padStart(2,'0'),String(day.getDate()).padStart(2,'0')].join('-');for(const owner of [session.user.id,'guest','other'])localStorage.setItem('nh7_feast_seen_v464:'+encodeURIComponent(owner)+':'+date,'1');
   localStorage.setItem('nh7_sermon_note_12345678-1234-4234-8234-123456789abc','Existing note');
   window.__hidden=false;Object.defineProperty(document,'hidden',{get:()=>__hidden});Object.defineProperty(document,'visibilityState',{get:()=>__hidden?'hidden':'visible'});
   const paused=new WeakMap(),positions=new WeakMap(),loaded=new WeakMap();
