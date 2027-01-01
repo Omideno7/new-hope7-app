@@ -122,9 +122,9 @@ exact('js/nh7-admin-ui-stability-v439.js',[('   if(node!==cursor)parent.insertBe
 public_sermon_ui_hashes={
  'js/nh7-admin-ui-stability-v439.js':'1edc0e3cbb74198f0b51c92b4f569a7bf67b16334376b4f549be4e61ee15780a',
  'js/nh7-admin-connect-batch3b.js':'9ddad5fb962a7ddf0c5433a652e2cd2490c571148cdc5a5be8b5819c329ab770',
- 'scripts/verify-magazine-admin-browser.cjs':'b2bf246839afff1f706f65ef1eab7b4f9a870721ba055f996426576fbae6b604',
+ 'scripts/verify-magazine-admin-browser.cjs':'6746af6d8058007992ab722275265a485f8b2b10c6bc7753c8b47ef49a7df783',
  'scripts/verify-magazine-browser.cjs':'263371d29de3aed771c6e12f1153b93deb5e8ccb69697db3341f90437a411a31',
- 'js/nh7-admin-sermon-integrity-v421.js':'293871107a4ea2862a552c6aed70cd20b3be69b37a36d360560ed9f4cfd9bbfe',
+ 'js/nh7-admin-sermon-integrity-v421.js':'332a6bf2af81e123ff04d32ba39cf59560d14c8c87e113d2f6d70d3246121789',
  'js/nh7-admin-storage-orphan-guard-v510.js':'417ce44d07bc4d76c7b677c3f9139d6ec5970f6f4ebb0a8984968ddfc1c35039',
  'scripts/verify-public-sermon-admin-browser.cjs':'8a12f26ffa8260a4caf96ee05e5c9865e5b6b699fcb8ddbcab8ad075623a7b95',
  'js/app.js':'733f3a155f6e280a5af9622acbdbdf8ad3cf2f9710b19919a645f8825ca8fd38',
