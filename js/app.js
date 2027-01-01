@@ -2443,6 +2443,88 @@ async function magazineSaveV582(row,signal){
  const c=await caches.open(NH7_MAGAZINE_CACHE);await c.put(magazineKeyV582(row),new Response(bytes,{headers:{'Content-Type':'application/pdf'}}));
  return bytes;
 }
+// Dynamic public PDF downloads use a separate metadata/data pair. No access to
+// private caches, no automatic eviction, no database open at startup.
+const NH7_MAGAZINE_DB='nh7-public-magazine-downloads-v582',NH7_MAGAZINE_MAX_ITEMS=8,NH7_MAGAZINE_MAX_BYTES=40*1024*1024;
+function magazineDynamicRowV582(r){
+ return !!r&&typeof r==='object'&&Object.keys(r).sort().join(',')==='bytes,cover_sha,language,legacy,month,pages,sha,title'
+  &&r.legacy===false&&['fa','en','hr'].includes(r.language)&&typeof r.month==='string'&&/^(20[2-9][0-9]|2100)-(0[1-9]|1[0-2])$/.test(r.month)
+  &&typeof r.sha==='string'&&/^[0-9a-f]{64}$/.test(r.sha)&&typeof r.cover_sha==='string'&&/^[0-9a-f]{64}$/.test(r.cover_sha)
+  &&typeof r.title==='string'&&r.title.trim()&&[...r.title.trim()].length<=160&&!/[\u0000-\u001f\u007f]/.test(r.title)
+  &&Number.isInteger(r.bytes)&&r.bytes>=10&&r.bytes<=20*1024*1024&&Number.isInteger(r.pages)&&r.pages>=1&&r.pages<=300;
+}
+function magazineDynamicKeyV582(r){
+ if(!magazineDynamicRowV582(r))throw Error('invalid_magazine_download');
+ return r.month+'/'+r.language+'/'+r.sha;
+}
+function magazineDynamicMetaV582(m){
+ return !!m&&Object.keys(m).sort().join(',')==='key,row'&&magazineDynamicRowV582(m.row)&&m.key===magazineDynamicKeyV582(m.row);
+}
+function magazineDynamicDBV582(){
+ return new Promise((resolve,reject)=>{
+  if(!window.indexedDB){reject(Error('offline_unavailable'));return}
+  const req=indexedDB.open(NH7_MAGAZINE_DB,1);let settled=false;
+  req.onupgradeneeded=()=>{req.result.createObjectStore('meta',{keyPath:'key'});req.result.createObjectStore('pdf')};
+  req.onerror=()=>{settled=true;reject(req.error)};
+  req.onblocked=()=>{settled=true;reject(Error('offline_unavailable'))};
+  req.onsuccess=()=>{const db=req.result;if(settled){db.close();return}db.onversionchange=()=>db.close();resolve(db)};
+ });
+}
+async function magazineDynamicTxnV582(mode,action,signal){
+ if(signal?.aborted)throw new DOMException('Aborted','AbortError');
+ const db=await magazineDynamicDBV582();
+ try{return await new Promise((resolve,reject)=>{
+  if(signal?.aborted){reject(new DOMException('Aborted','AbortError'));return}
+  let tx,result,failure;
+  try{tx=db.transaction(['meta','pdf'],mode)}catch(e){reject(e);return}
+  const abort=()=>{failure=new DOMException('Aborted','AbortError');try{tx.abort()}catch(_){}};
+  const cleanup=()=>signal?.removeEventListener('abort',abort);
+  tx.oncomplete=()=>{cleanup();resolve(result)};
+  tx.onabort=()=>{cleanup();reject(failure||tx.error||Error('offline_transaction'))};
+  signal?.addEventListener('abort',abort,{once:true});
+  const fail=e=>{failure=e;try{tx.abort()}catch(_){}};
+  const run=fn=>{try{fn()}catch(e){fail(e)}};
+  run(()=>action(tx.objectStore('meta'),tx.objectStore('pdf'),v=>{result=v},run));
+ })}finally{db.close()}
+}
+function magazineDynamicInventoryV582(store,run,visit){
+ const req=store.getAll(undefined,NH7_MAGAZINE_MAX_ITEMS+1);
+ req.onsuccess=()=>run(()=>{
+  const rows=req.result;
+  if(rows.length>NH7_MAGAZINE_MAX_ITEMS||!rows.every(magazineDynamicMetaV582)||rows.reduce((n,m)=>n+m.row.bytes,0)>NH7_MAGAZINE_MAX_BYTES)throw Error('invalid_magazine_inventory');
+  visit(rows);
+ });
+}
+async function magazineDynamicListV582(language){
+ if(!['fa','en','hr'].includes(language))throw Error('invalid_magazine_language');
+ return magazineDynamicTxnV582('readonly',(meta,pdf,set,run)=>magazineDynamicInventoryV582(meta,run,rows=>set(rows.filter(m=>m.row.language===language).map(m=>m.row).sort((a,b)=>b.month.localeCompare(a.month)||a.sha.localeCompare(b.sha)))));
+}
+async function magazineDynamicReadV582(row){
+ const key=magazineDynamicKeyV582(row);
+ const bytes=await magazineDynamicTxnV582('readonly',(meta,pdf,set,run)=>{
+  const req=meta.get(key);
+  req.onsuccess=()=>run(()=>{
+   if(!req.result){set(null);return}
+   if(!magazineDynamicMetaV582(req.result)||req.result.row.bytes!==row.bytes)throw Error('invalid_magazine_download');
+   const data=pdf.get(key);data.onsuccess=()=>set(data.result||null);
+  });
+ });
+ return bytes&&await magazineVerifiedV582(bytes,row)?bytes:null;
+}
+async function magazineDynamicPutV582(row,bytes,signal){
+ // Only a row admitted by the validated online catalog can create a download.
+ if(!magazineAdmittedV582.has(row)||!magazineDynamicRowV582(row)||!await magazineVerifiedV582(bytes,row))throw Error('invalid_magazine_download');
+ const key=magazineDynamicKeyV582(row);
+ return magazineDynamicTxnV582('readwrite',(meta,pdf,set,run)=>magazineDynamicInventoryV582(meta,run,rows=>{
+  const rest=rows.filter(m=>m.key!==key);
+  if(rest.length>=NH7_MAGAZINE_MAX_ITEMS||rest.reduce((n,m)=>n+m.row.bytes,0)+row.bytes>NH7_MAGAZINE_MAX_BYTES)throw Error('magazine_capacity');
+  meta.put({key,row});pdf.put(bytes,key);set(true);
+ }),signal);
+}
+async function magazineDynamicRemoveV582(row){
+ const key=magazineDynamicKeyV582(row);
+ return magazineDynamicTxnV582('readwrite',(meta,pdf,set)=>{meta.delete(key);pdf.delete(key);set(true)});
+}
 function magazineStyleV582(){
  if(document.getElementById('nh7MagazineStyleV582'))return;
  const el=document.createElement('style');el.id='nh7MagazineStyleV582';el.textContent=`

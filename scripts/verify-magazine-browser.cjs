@@ -13,6 +13,8 @@ const host='https://omideno7church.com',langMonth=/^\/assets\/magazines\/(202[67
   const body=mode==='valid'&&dir?fs.readFileSync(path.join(dir,m[1]+'-'+m[2]+'.pdf')):Buffer.from('%PDF-1.7\ntruncated fixture');
   return route.fulfill({body,contentType:'application/pdf',headers:{'Access-Control-Allow-Origin':base,'Content-Length':String(body.length)}});
  });
+ // Module-local primitives are visible only in this isolated browser fixture.
+ await c.route(base+'/js/app.js?*',route=>route.fulfill({contentType:'text/javascript',body:fs.readFileSync(path.join(__dirname,'..','js','app.js'),'utf8')+'\n;Object.assign(window,{magazineAdmittedV582,magazineDynamicPutV582,magazineDynamicListV582,magazineDynamicReadV582,magazineDynamicTxnV582,magazineDynamicKeyV582,magazineDynamicRemoveV582});'}));
  const p=await c.newPage();p.setDefaultTimeout(15000);await f.ready(p,base);
  await p.evaluate(()=>{localStorage.removeItem('nh7_user_session_v170');localStorage.removeItem('nh7_user_profile');localStorage.removeItem('nh7_school_access');localStorage.setItem('nh7_explicit_logout','1');dispatchEvent(new Event('nh7-library-auth-change'))});
  await p.evaluate(()=>NH7_NAVIGATE('more'));await p.locator('[data-go=magazines]').click();
@@ -86,6 +88,55 @@ const host='https://omideno7church.com',langMonth=/^\/assets\/magazines\/(202[67
  response='empty';await p.evaluate(()=>NH7_NAVIGATE('magazines'));await list.waitFor();assert.equal(await list.locator('[data-magazine-issue582]').count(),0);
  response='missing';await p.reload();await f.ready(p,base);await p.evaluate(()=>NH7_NAVIGATE('magazines'));await p.waitForSelector('[data-magazine-unavailable582]');assert.equal(await list.count(),0,'Active flag survives reload');
  assert.ok(requests.length>=9);
+ // Separate dynamic IDB primitives are not yet exposed by the UI. Exercise
+ // the real app's browser implementation, not a mock storage adapter.
+ const primitive=await p.evaluate(async()=>{
+  const make=async(i,n=32,language=i%2?'fa':'en')=>{
+   const bytes=new ArrayBuffer(n),v=new Uint8Array(bytes);
+   v.set(new TextEncoder().encode('%PDF-1.7'));v[9]=i;
+   const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+   const row=Object.freeze({month:'2029-'+String(i+1).padStart(2,'0'),language,title:'Fixture '+i,bytes:n,pages:1,sha,cover_sha:'b'.repeat(64),legacy:false});
+   return {row,bytes};
+  };
+  const error=async f=>{try{await f();return null}catch(e){return e.message}};
+  const entries=await Promise.all(Array.from({length:9},(_,i)=>make(i)));
+  const x=entries[0],unadmitted=await error(()=>magazineDynamicPutV582(x.row,x.bytes));
+  for(const e of entries)magazineAdmittedV582.add(e.row);
+  const corrupt=x.bytes.slice(0);new Uint8Array(corrupt)[10]=4;
+  const badHash=await error(()=>magazineDynamicPutV582(x.row,corrupt));
+  const outcomes=await Promise.all(entries.map(e=>error(()=>magazineDynamicPutV582(e.row,e.bytes))));
+  const fa=await magazineDynamicListV582('fa'),en=await magazineDynamicListV582('en'),hr=await magazineDynamicListV582('hr');
+  const stored=[...fa,...en],first=entries.find(e=>stored.some(r=>r.sha===e.row.sha));
+  const duplicate=await error(()=>magazineDynamicPutV582(first.row,first.bytes));
+  const matching=await magazineDynamicReadV582(first.row);
+  const c=new AbortController();c.abort();const aborted=await error(()=>magazineDynamicPutV582(first.row,first.bytes,c.signal));
+  await magazineDynamicTxnV582('readwrite',(m,d)=>d.put(corrupt,magazineDynamicKeyV582(first.row)));
+  const rejectedCorrupt=(await magazineDynamicReadV582(first.row))===null;
+  await magazineDynamicRemoveV582(first.row);
+  const removed=(await magazineDynamicReadV582(first.row))===null;
+  const after=(await magazineDynamicListV582('en')).length+(await magazineDynamicListV582('fa')).length;
+  for(const r of stored)await magazineDynamicRemoveV582(r);
+  const large=await Promise.all([make(0,20*1024*1024),make(1,20*1024*1024),make(2)]);
+  for(const e of large)magazineAdmittedV582.add(e.row);
+  await magazineDynamicPutV582(large[0].row,large[0].bytes);await magazineDynamicPutV582(large[1].row,large[1].bytes);
+  const quota=await error(()=>magazineDynamicPutV582(large[2].row,large[2].bytes));
+  const exact=(await magazineDynamicListV582('fa')).concat(await magazineDynamicListV582('en')).reduce((n,r)=>n+r.bytes,0);
+  await magazineDynamicRemoveV582(large[0].row);await magazineDynamicRemoveV582(large[1].row);
+  await magazineDynamicPutV582(large[2].row,large[2].bytes);
+  return {unadmitted,badHash,outcomes,fa:fa.length,en:en.length,hr:hr.length,duplicate,matching:matching?.byteLength,aborted,rejectedCorrupt,removed,after,quota,exact,remaining:large[2].row};
+ });
+ assert.equal(primitive.unadmitted,'invalid_magazine_download');assert.equal(primitive.badHash,'invalid_magazine_download');
+ assert.equal(primitive.outcomes.filter(e=>e===null).length,8);assert.deepEqual(primitive.outcomes.filter(Boolean),['magazine_capacity']);
+ assert.equal(primitive.fa+primitive.en,8);assert.equal(primitive.hr,0);assert.equal(primitive.duplicate,null);assert.equal(primitive.matching,32);
+ assert.match(primitive.aborted,/Aborted/);assert.equal(primitive.rejectedCorrupt,true);assert.equal(primitive.removed,true);assert.equal(primitive.after,7);
+ assert.equal(primitive.quota,'magazine_capacity');assert.equal(primitive.exact,40*1024*1024);
+ await p.reload();await f.ready(p,base);await c.setOffline(true);
+ assert.deepEqual(await p.evaluate(()=>magazineDynamicListV582('en')),[primitive.remaining]);
+ assert.equal(await p.evaluate(async r=>(await magazineDynamicReadV582(r))?.byteLength,primitive.remaining),32);
+ await p.evaluate(r=>magazineDynamicRemoveV582(r),primitive.remaining);assert.deepEqual(await p.evaluate(()=>magazineDynamicListV582('en')),[]);
+ await c.setOffline(false);
+ console.log('PASS dynamic public magazine IDB primitives: explicit admitted data, duplicate and concurrent count quota, exact 40MiB cap, abort, corruption, per-language metadata and persisted offline read/removal');
+
  console.log('PASS actual guest magazine catalog/reader, 6 exact locale issues, 3 widths, dynamic pagination/exact month, authoritative empty/reload, invalid locale/legacy/path/cursor/order rejection, no prefetch or private requests, checksum reject'+(dir?', original verified save/offline/reopen/removal':' (synthetic invalid PDF; real PDF offline test is separate)'));
  await c.close();
 }finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});
