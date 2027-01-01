@@ -154,6 +154,35 @@ const OWNER='00000000-0000-4000-8000-000000000001',MEMBER='00000000-0000-4000-80
  }});
  resetTransport('ok');assert.equal((await legacyTransport(transportReq())).status,200);
  console.log('PASS concrete server-only Auth/PostgREST transport: fixed project, verified identity and recheck, bounded no-redirect responses, credential separation, independent requests and no retry of ambiguous writes.');
+ const {inspectPdfWithRunner,createMagazineQpdfInspector,QPDF_RELEASE}=await import('../supabase/review/magazine-public-v582/inspect-pdf.mjs');
+ assert.equal(QPDF_RELEASE.version,'12.4.4');assert.equal(QPDF_RELEASE.archiveSha256,'97a6a97d983827e9e89694b02936c41bd832af0646a7dd0058825cb4f6da4f04');
+ let parserMode='ok',parserCalls=[];
+ const checkedText='checking /input.pdf\nPDF Version: 1.7\nFile is not encrypted\nFile is not linearized\nNo syntax or stream encoding errors found; the file may still contain\nerrors that qpdf cannot detect\n';
+ const parserRunner=async(mode,b,s)=>{
+  assert.deepEqual(Buffer.from(b),pdf);assert.ok(s instanceof AbortSignal);parserCalls.push(mode);
+  if(parserMode==='hang')return new Promise(()=>{});
+  if(parserMode==='encrypted'&&mode==='check')return {code:0,stdout:checkedText.replace('File is not encrypted','File is encrypted'),stderr:''};
+  if(parserMode==='warning')return {code:3,stdout:checkedText,stderr:'warning'};
+  if(parserMode==='stderr')return {code:0,stdout:checkedText,stderr:'warning'};
+  if(parserMode==='overflow')return {code:0,stdout:'x'.repeat(8193),stderr:''};
+  if(parserMode==='invalid-count'&&mode==='pages')return {code:0,stdout:'2\n3\n',stderr:''};
+  if(parserMode==='many-pages'&&mode==='pages')return {code:0,stdout:'301\n',stderr:''};
+  return {code:0,stdout:mode==='check'?checkedText:'2\n',stderr:''};
+ };
+ const parse=(b=pdf,options={})=>inspectPdfWithRunner(b,{maxPages:300,run:parserRunner,...options});
+ assert.equal(await parse(),2);assert.deepEqual(parserCalls,['check','pages']);
+ for(const m of ['encrypted','warning','stderr','overflow','invalid-count','many-pages']){
+  parserMode=m;parserCalls=[];await assert.rejects(parse(),/magazine_pdf_inspection_failed/);
+  if(!['invalid-count','many-pages'].includes(m))assert.deepEqual(parserCalls,['check']);
+ }
+ parserMode='ok';parserCalls=[];await assert.rejects(parse(Buffer.from('not a PDF')),/magazine_pdf_inspection_failed/);
+ await assert.rejects(parse(Buffer.alloc(20*1024*1024+1)),/magazine_pdf_inspection_failed/);assert.equal(parserCalls.length,0);
+ parserMode='hang';await assert.rejects(parse(pdf,{deadlineMs:10}),/magazine_pdf_inspection_failed/);
+ const abortedParser=new AbortController();abortedParser.abort();await assert.rejects(parse(pdf,{signal:abortedParser.signal}),/magazine_pdf_inspection_failed/);
+ await assert.rejects(createMagazineQpdfInspector({runtimeDir:'/nonexistent-nh7-qpdf'}));
+ resetTransport('ok');parserMode='encrypted';const deniedPdfTransport=makeTransport({inspectPdf:b=>parse(b)});reply=await deniedPdfTransport(transportReq());assert.equal(reply.status,409);assert.ok(!trace.some(t=>t.url.endsWith('/nh7_service_attest_magazine_draft_v582')));
+ resetTransport('ok');parserMode='ok';const parsedTransport=makeTransport({inspectPdf:(b,o)=>parse(b,o)});assert.equal((await parsedTransport(transportReq())).status,200);
+ console.log('PASS bounded QPDF inspection orchestration: structure/encryption/stream checks, exact page count, abort/timeout/bounds, failed inspection never attests; missing pinned runtime fails closed.');
  console.log('PASS pure trusted asset verifier: fixed public source paths, bounded exact PDF/cover hashes, page inspector required, no redirect/auth or writes.');
  if(process.env.NH7_MAGAZINE_ORIGINAL_DIR){
   const dir=process.env.NH7_MAGAZINE_ORIGINAL_DIR,path=require('node:path'),{execFileSync}=require('node:child_process');
@@ -164,6 +193,45 @@ const OWNER='00000000-0000-4000-8000-000000000001',MEMBER='00000000-0000-4000-80
    const attested=await verifyMagazineAsset(meta,{fetchImpl:async url=>new Response(url===urls.pdf?pdf:cover,{headers:{'Content-Type':url===urls.pdf?'application/pdf':'image/webp'}}),inspectPdf:async b=>{assert.deepEqual(Buffer.from(b),pdf);return Number(execFileSync('pdfinfo',[file],{encoding:'utf8'}).match(/^Pages:\s+(\d+)/m)[1])}});assert.equal(attested.p_sha,sha);
   }
   console.log('PASS six original PDF + public WebP bytes through trusted verifier and independent PDF page inspector, offline fixture.');
+  if(process.env.NH7_MAGAZINE_QPDF_RUNTIME){
+   const qroot=process.env.NH7_MAGAZINE_QPDF_RUNTIME,qbin=path.join(qroot,'bin/qpdf'),{spawnSync}=require('node:child_process');
+   const runOriginal=(mode,file)=>{
+    const child=spawnSync('/usr/bin/prlimit',['--as=536870912:536870912','--cpu=4:4','--fsize=0:0','--core=0:0','--',qbin,mode,file],{env:{LANG:'C',LD_LIBRARY_PATH:path.join(qroot,'lib')},encoding:'utf8',timeout:6000,maxBuffer:8192});
+    if(child.error||child.signal)throw Error('trusted_fixture_failed');
+    return {code:child.status,stdout:child.stdout,stderr:child.stderr};
+   };
+   // This is a fixture-only offline check of six already approved, exact hash
+   // originals. Never use this unsandboxed fixture runner for new PDFs.
+   for(const [,period,language,sha,bytes,pages] of originals){
+    const file=path.join(dir,period+'-'+language+'.pdf'),b=fs.readFileSync(file);
+    assert.equal(b.length,Number(bytes));assert.equal(crypto.createHash('sha256').update(b).digest('hex'),sha);
+    assert.equal(await inspectPdfWithRunner(b,{run:async mode=>runOriginal(mode==='check'?'--check':'--show-npages',file)}),Number(pages));
+   }
+   // Known synthetic files only: exercise real QPDF's empty-password encryption,
+   // syntax rejection and page counts before any new untrusted PDF is admitted.
+   const temp=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'nh7-qpdf-fixtures-'));
+   try{
+    const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 72 72] /Resources << >> >>'];
+    let source='%PDF-1.7\n',offsets=[0];for(let i=0;i<objects.length;i++){offsets.push(Buffer.byteLength(source));source+=(i+1)+' 0 obj\n'+objects[i]+'\nendobj\n'}
+    const xref=Buffer.byteLength(source);source+='xref\n0 4\n0000000000 65535 f \n'+offsets.slice(1).map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n';
+    const good=path.join(temp,'one.pdf'),encrypted=path.join(temp,'encrypted.pdf'),bad=path.join(temp,'bad.pdf');
+    fs.writeFileSync(good,source);fs.writeFileSync(bad,'%PDF-1.7\ninvalid structure\n');
+    const enc=spawnSync(qbin,['--encrypt','','fixture-owner-password','256','--',good,encrypted],{env:{LANG:'C',LD_LIBRARY_PATH:path.join(qroot,'lib')},encoding:'utf8',timeout:6000,maxBuffer:8192});
+    assert.equal(enc.status,0);
+    const parseKnown=file=>inspectPdfWithRunner(fs.readFileSync(file),{run:async mode=>runOriginal(mode==='check'?'--check':'--show-npages',file)});
+    assert.equal(await parseKnown(good),1);await assert.rejects(parseKnown(encrypted),/magazine_pdf_inspection_failed/);await assert.rejects(parseKnown(bad),/magazine_pdf_inspection_failed/);
+    console.log('PASS real pinned QPDF known synthetic one-page, blank-password encrypted and damaged PDF fixtures.');
+   }finally{fs.rmSync(temp,{recursive:true,force:true})}
+   if(process.env.NH7_MAGAZINE_REQUIRE_SANDBOX==='1'){
+    const actualInspector=await createMagazineQpdfInspector({runtimeDir:qroot});
+    for(const [,period,language,sha,bytes,pages] of originals){const b=fs.readFileSync(path.join(dir,period+'-'+language+'.pdf'));assert.equal(crypto.createHash('sha256').update(b).digest('hex'),sha);assert.equal(await actualInspector(b),Number(pages))}
+    console.log('PASS six originals with actual isolated QPDF runtime.');
+   }else{
+    // Do not mistake explicitly blocked sandbox for activation.
+    await assert.rejects(createMagazineQpdfInspector({runtimeDir:qroot}),/magazine_pdf_inspection_failed/);
+    console.log('PASS production inspector fails closed when actual sandbox unavailable; six originals checked by pinned QPDF offline fixture only.');
+   }
+  }
  }
 
 })().catch(e=>{console.error(e);process.exitCode=1});

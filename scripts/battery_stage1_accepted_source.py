@@ -12,7 +12,7 @@ EXISTING=DATE_FIXTURES|SCHOOL_UI|PUBLIC_UI|{RUNTIME,READER,'scripts/verify-wave6
 RETRY_REVIEW='supabase/review/school-progression-v580/retry-policy.sql'
 LIBRARY_ACL='supabase/review/wave6_6-live-security/library-readonly-acl.sql'
 SERMON_REVIEW={'supabase/review/sermon-public-v581/catalog-contract.sql','supabase/review/sermon-public-v581/guest-sign.mjs','supabase/review/sermon-public-v581/index.ts'}
-MAGAZINE_REVIEW={'supabase/review/magazine-public-v582/catalog-contract.sql','supabase/review/magazine-public-v582/verify-asset.mjs','supabase/review/magazine-public-v582/verify-gateway.mjs','supabase/review/magazine-public-v582/verify-transport.mjs'}
+MAGAZINE_REVIEW={'supabase/review/magazine-public-v582/catalog-contract.sql','supabase/review/magazine-public-v582/verify-asset.mjs','supabase/review/magazine-public-v582/verify-gateway.mjs','supabase/review/magazine-public-v582/verify-transport.mjs','supabase/review/magazine-public-v582/inspect-pdf.mjs'}
 NEW={'scripts/battery_stage1_accepted_source.py','scripts/verify-battery-stage1.cjs','scripts/verify-battery-stage1.py','scripts/verify-battery-reader.cjs','scripts/build-school-retry-policy.py','scripts/verify-school-retry-policy.cjs',RETRY_REVIEW,LIBRARY_ACL,'scripts/verify-school-assessment-restart.cjs','scripts/fixtures/school-legacy-live-v581.json','scripts/verify-public-sermon-review.cjs','scripts/verify-public-sermon-browser.cjs','scripts/verify-public-sermon-admin-browser.cjs','scripts/verify-magazine-browser.cjs','scripts/verify-magazine-review.cjs','scripts/verify-magazine-admin-browser.cjs'}|SERMON_REVIEW|MAGAZINE_REVIEW
 @lru_cache(maxsize=None)
 def before_battery(p):return subprocess.check_output(['git','show',BASE+':'+p])
