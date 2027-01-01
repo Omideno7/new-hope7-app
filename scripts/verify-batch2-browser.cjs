@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict'),{chromium}=require('playwright'),f=require('./fixtures/wave6-user.cjs');
 const base=process.argv[2]||'http://127.0.0.1:8878';assert.match(base,/^http:\/\/127\.0\.0\.1:\d+$/);
 (async()=>{const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});try{
- const ctx=await browser.newContext({serviceWorkers:'block',reducedMotion:'reduce'});ctx.setDefaultTimeout(15000);await f.seed(ctx);const api=await f.intercept(ctx,base),p=await ctx.newPage();await f.ready(p,base);
+ const ctx=await browser.newContext({serviceWorkers:'block',reducedMotion:'reduce'});ctx.setDefaultTimeout(15000);await f.seed(ctx);const api=await f.intercept(ctx,base),p=await ctx.newPage();await p.clock.setFixedTime(new Date('2026-10-18T12:00:00Z'));await f.ready(p,base);
  const bytes=()=>p.evaluate(()=>Object.fromEntries(Object.keys(localStorage).filter(k=>/^nh7_(note_|bible_state_|plan_|spiritual_|school_)/.test(k)).map(k=>[k,localStorage.getItem(k)])));
  const before=await bytes();
  for(const lang of ['fa','en','hr'])for(const width of [390,844,672,820,1180,1440]){

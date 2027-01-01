@@ -1,7 +1,7 @@
 """Independent, exact current Stage 1 scope + behavior; no bypass of historical guards."""
 from pathlib import Path
 import subprocess
-from battery_stage1_accepted_source import BASE,RUNTIME,READER,EXISTING,NEW,RETRY_REVIEW,before_battery,battery_paths
+from battery_stage1_accepted_source import BASE,RUNTIME,READER,EXISTING,NEW,DATE_FIXTURES,RETRY_REVIEW,before_battery,battery_paths
 paths=set(subprocess.check_output(['git','diff','--name-only',BASE]).decode().splitlines())|set(subprocess.check_output(['git','ls-files','--others','--exclude-standard']).decode().splitlines())
 assert paths==battery_paths(),paths^battery_paths()
 def exact(p,pairs):
@@ -25,7 +25,8 @@ exact('scripts/verify-batch4-safety.py',[
  ('m=verify4();changed=',"from battery_stage1_accepted_source import battery_paths\nsubprocess.run(['python3','scripts/verify-battery-stage1.py'],check=True)\nm=verify4();changed="),
  ("assert changed==set(m['approved_paths']),changed^set(m['approved_paths'])","changed-=battery_paths()-set(m['approved_paths'])\nassert changed==set(m['approved_paths']),changed^set(m['approved_paths'])")
 ])
-assert EXISTING=={RUNTIME,READER,'docs/RELEASE_ROADMAP_2026_2027_FA.md','scripts/batch4_accepted_source.py','scripts/verify-batch4-safety.py'}
+assert DATE_FIXTURES=={'scripts/verify-batch1-browser.cjs','scripts/verify-batch2-browser.cjs'}
+assert EXISTING==DATE_FIXTURES|{RUNTIME,READER,'docs/RELEASE_ROADMAP_2026_2027_FA.md','scripts/batch4_accepted_source.py','scripts/verify-batch4-safety.py'}
 assert NEW=={'scripts/battery_stage1_accepted_source.py','scripts/verify-battery-stage1.cjs','scripts/verify-battery-stage1.py','scripts/verify-battery-reader.cjs','scripts/build-school-retry-policy.py','scripts/verify-school-retry-policy.cjs','supabase/review/school-progression-v580/retry-policy.sql'}
 # Second narrow performance delta: retain all authority, openBook and server checks.
 exact(READER,[
@@ -42,3 +43,17 @@ assert {x for x in paths if x.startswith('supabase/')}=={RETRY_REVIEW}
 subprocess.run(['python3','scripts/build-school-retry-policy.py','--check'],check=True)
 subprocess.run(['node','scripts/verify-school-retry-policy.cjs'],check=True)
 print('PASS exact Stage 1 UI/polling scope plus independently verified review-only School retry policy; no existing backend, migration, data or worker changes.')
+
+# Unrelated navigation and password fixtures must not depend on today's feast.
+# Fixed Date leaves real timers/events and every existing assertion intact.
+# The separate Batch3B Christmas/neutral-date celebration regression is unchanged.
+exact('scripts/verify-batch1-browser.cjs',[
+ ("p.on('dialog',d=>d.accept());await f.ready(p,base);","p.on('dialog',d=>d.accept());await p.clock.setFixedTime(new Date('2026-10-18T12:00:00Z'));await f.ready(p,base);"),
+ ("const ep=await ec.newPage();await f.ready(ep,base);","const ep=await ec.newPage();await ep.clock.setFixedTime(new Date('2026-10-18T12:00:00Z'));await f.ready(ep,base);")
+])
+exact('scripts/verify-batch2-browser.cjs',[
+ ("p=await ctx.newPage();await f.ready(p,base);","p=await ctx.newPage();await p.clock.setFixedTime(new Date('2026-10-18T12:00:00Z'));await f.ready(p,base);")
+])
+for path in DATE_FIXTURES:subprocess.run(['node','--check',path],check=True)
+assert Path('scripts/verify-batch3b-browser.cjs').read_bytes()==before_battery('scripts/verify-batch3b-browser.cjs')
+print('PASS exact date-only browser-fixture stabilization: all assertions preserved, calendar coverage unchanged.')
