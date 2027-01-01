@@ -162,3 +162,59 @@ begin
 end $$;
 revoke all on function public.nh7_admin_save_magazine_month_v582(text,integer,jsonb) from public,anon,authenticated,service_role;
 grant execute on function public.nh7_admin_save_magazine_month_v582(text,integer,jsonb) to authenticated;
+
+-- Review-only owner attestation gateway. The server verifies the caller's
+-- access token with Auth and supplies that UUID, never a body-supplied actor.
+-- Require explicit current owner membership (no email-only legacy fallback).
+-- The same owner and exact saved draft are locked and rechecked at commit.
+create function private.nh7_magazine_check_owner_draft_v582(p_actor uuid,p_month text,p_expected_revision integer,p_language text,p_sha text,p_bytes integer,p_pages integer,p_cover_sha text,p_legacy boolean)
+returns void language plpgsql security definer set search_path='' as $$
+declare current_rev integer;
+begin
+ perform 1 from private.nh7_admin_members_v350 m join auth.users u on u.id=m.user_id
+ where m.user_id=p_actor and m.role='owner' and m.is_active and u.email_confirmed_at is not null
+ and (u.banned_until is null or u.banned_until<=now()) for share of m,u;
+ if not found then raise exception 'owner_required' using errcode='42501';end if;
+ if p_expected_revision is null or p_expected_revision<1 or p_legacy is null or
+ (p_legacy and not private.nh7_magazine_legacy_v582(p_month,p_language,p_sha,p_bytes,p_pages,p_cover_sha)) then
+ raise exception 'invalid_magazine_change';end if;
+ select revision into current_rev from private.nh7_magazine_month_v582 where month=p_month for update;
+ if not found or current_rev<>p_expected_revision then raise exception 'magazine_revision_changed';end if;
+ perform 1 from private.nh7_magazine_issue_v582 i where (i.month,i.language,i.sha,i.bytes,i.pages,i.cover_sha)=
+ (p_month,p_language,p_sha,p_bytes,p_pages,p_cover_sha);
+ if not found then raise exception 'magazine_draft_changed';end if;
+end $$;
+revoke all on function private.nh7_magazine_check_owner_draft_v582(uuid,text,integer,text,text,integer,integer,text,boolean) from public,anon,authenticated,service_role;
+
+-- A single rolling window per explicit owner. No user identifiers in public
+-- responses; a failed fetch still consumes one costly-attempt permit.
+create table private.nh7_magazine_verify_window_v582 (
+ actor uuid primary key references auth.users(id) on delete cascade,
+ window_start timestamptz not null,
+ attempts integer not null check(attempts between 1 and 6)
+);
+alter table private.nh7_magazine_verify_window_v582 enable row level security;
+revoke all on private.nh7_magazine_verify_window_v582 from public,anon,authenticated,service_role;
+create function public.nh7_service_prepare_magazine_verification_v582(p_actor uuid,p_month text,p_expected_revision integer,p_language text,p_sha text,p_bytes integer,p_pages integer,p_cover_sha text,p_legacy boolean)
+returns boolean language plpgsql security definer set search_path='' as $$
+declare t timestamptz:=clock_timestamp(); admitted integer;
+begin
+ perform private.nh7_magazine_check_owner_draft_v582(p_actor,p_month,p_expected_revision,p_language,p_sha,p_bytes,p_pages,p_cover_sha,p_legacy);
+ insert into private.nh7_magazine_verify_window_v582 as w(actor,window_start,attempts) values(p_actor,t,1)
+ on conflict(actor) do update set
+ window_start=case when w.window_start<=t-interval '10 minutes' then t else w.window_start end,
+ attempts=case when w.window_start<=t-interval '10 minutes' then 1 else w.attempts+1 end
+ where w.window_start<=t-interval '10 minutes' or w.attempts<6
+ returning attempts into admitted;
+ return admitted is not null;
+end $$;
+revoke all on function public.nh7_service_prepare_magazine_verification_v582(uuid,text,integer,text,text,integer,integer,text,boolean) from public,anon,authenticated,service_role;
+grant execute on function public.nh7_service_prepare_magazine_verification_v582(uuid,text,integer,text,text,integer,integer,text,boolean) to service_role;
+create function public.nh7_service_attest_magazine_draft_v582(p_actor uuid,p_month text,p_expected_revision integer,p_language text,p_sha text,p_bytes integer,p_pages integer,p_cover_sha text,p_legacy boolean)
+returns jsonb language plpgsql security definer set search_path='' as $$
+begin
+ perform private.nh7_magazine_check_owner_draft_v582(p_actor,p_month,p_expected_revision,p_language,p_sha,p_bytes,p_pages,p_cover_sha,p_legacy);
+ return public.nh7_service_register_magazine_asset_v582(p_month,p_language,p_sha,p_bytes,p_pages,p_cover_sha,p_legacy);
+end $$;
+revoke all on function public.nh7_service_attest_magazine_draft_v582(uuid,text,integer,text,text,integer,integer,text,boolean) from public,anon,authenticated,service_role;
+grant execute on function public.nh7_service_attest_magazine_draft_v582(uuid,text,integer,text,text,integer,integer,text,boolean) to service_role;

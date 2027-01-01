@@ -111,8 +111,8 @@ public_sermon_review_hashes={
 }
 for p,digest in public_sermon_review_hashes.items():assert hashlib.sha256(Path(p).read_bytes()).hexdigest()==digest,p
 subprocess.run(['node','scripts/verify-public-sermon-review.cjs'],check=True)
-assert MAGAZINE_REVIEW=={'supabase/review/magazine-public-v582/catalog-contract.sql', 'supabase/review/magazine-public-v582/verify-asset.mjs'}
-magazine_review_hashes={'supabase/review/magazine-public-v582/catalog-contract.sql': 'a5c86a7f0ce111eb6620dce0f2103321cf54e7365b2d7dee07ac361016620d8e', 'supabase/review/magazine-public-v582/verify-asset.mjs': '3318d40bcae15f19bdfa9552e32d7d8ccefe098ad33e2c5130033da62802c860', 'scripts/verify-magazine-review.cjs': '18d0309757389780157d95d52241b440555327fbadfa999f89988ab99aa369a6'}
+assert MAGAZINE_REVIEW=={'supabase/review/magazine-public-v582/catalog-contract.sql', 'supabase/review/magazine-public-v582/verify-asset.mjs','supabase/review/magazine-public-v582/verify-gateway.mjs'}
+magazine_review_hashes={'supabase/review/magazine-public-v582/verify-gateway.mjs': '6f78cb52ea3b455ada79ba4fb671fa5485e36ae2dc5e6059ca433378c123d1fc', 'supabase/review/magazine-public-v582/catalog-contract.sql': 'd231e5563919f413d46e5b642e93091300896b8065064ce38e88162c5a48e63c', 'supabase/review/magazine-public-v582/verify-asset.mjs': '3318d40bcae15f19bdfa9552e32d7d8ccefe098ad33e2c5130033da62802c860', 'scripts/verify-magazine-review.cjs': 'ba527eb860fe2e81143a13dec3e557a2d5b08fc409f5c5ebd711cedfa1e79a3d'}
 for p,digest in magazine_review_hashes.items():assert hashlib.sha256(Path(p).read_bytes()).hexdigest()==digest,p
 subprocess.run(['node','scripts/verify-magazine-review.cjs'],check=True)
 

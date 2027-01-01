@@ -3,6 +3,10 @@ const {PGlite}=require('@electric-sql/pglite'),assert=require('node:assert/stric
 const OWNER='00000000-0000-4000-8000-000000000001',MEMBER='00000000-0000-4000-8000-000000000002',month='2027-02',fa='a'.repeat(64),en='b'.repeat(64),hr='c'.repeat(64),cov='d'.repeat(64);
 (async()=>{const db=new PGlite(),q=(s,p=[])=>db.query(s,p);try{
  await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;create schema auth;create schema private;
+ create table auth.users(id uuid primary key,email_confirmed_at timestamptz,banned_until timestamptz);
+ create table private.nh7_admin_members_v350(user_id uuid primary key references auth.users(id),role text,is_active boolean);
+ insert into auth.users values('${OWNER}',now(),null),('${MEMBER}',now(),null);
+ insert into private.nh7_admin_members_v350 values('${OWNER}','owner',true),('${MEMBER}','delegate',true);
  create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
  create function private.nh7_admin_is_owner_v350() returns boolean language sql stable as $$select auth.uid()='${OWNER}'::uuid$$;
  revoke all on schema private from public,anon,authenticated,service_role;grant usage on schema auth to anon,authenticated;`);
@@ -34,6 +38,35 @@ const OWNER='00000000-0000-4000-8000-000000000001',MEMBER='00000000-0000-4000-80
  const first=await dir(null,1);assert.equal(first.items[0].month,'2027-03');assert.equal(first.next_month,'2027-03');assert.equal((await dir(null,1,first.next_month)).items[0].month,month);
  await actor('anon');const publicFirst=await cat('en',1);assert.equal(publicFirst.items[0].month,'2027-03');assert.equal(publicFirst.next_month,'2027-03');assert.equal((await cat('en',1,publicFirst.next_month)).items[0].month,month);assert.equal((await cat('fa',12,null,'2027-01')).items[0].legacy,true);assert.equal((await cat('hr',12,null,month)).items.length,0);
  for(const args of [['tr'],['en',25],['en',1,'2027-13'],['en',1,'2027-03',month]])await assert.rejects(cat(...args),/invalid_magazine_filter/);
+ // The service gateway may only attest the exact saved revision, and current
+ // explicit owner membership must still be valid at the atomic write.
+ const gmonth='2029-01',args=[OWNER,gmonth,1,'hr',hr,1000,15,cov,false];
+ const gate=(fn,a=args)=>q('select public.nh7_service_'+fn+'($1,$2,$3,$4,$5,$6,$7,$8,$9) v',a);
+ const prepare=(a=args)=>gate('prepare_magazine_verification_v582',a);
+ const attest=(a=args)=>gate('attest_magazine_draft_v582',a);
+ await actor('authenticated',OWNER);await save(gmonth,0,[change('hr',hr)]);
+ await assert.rejects(prepare(),/permission denied/);await assert.rejects(attest(),/permission denied/);
+ await actor('anon');await assert.rejects(attest(),/permission denied/);
+ await actor('service_role');
+ await assert.rejects(prepare([MEMBER,...args.slice(1)]),/owner_required/);
+ await assert.rejects(prepare([OWNER,gmonth,2,...args.slice(3)]),/magazine_revision_changed/);
+ await assert.rejects(prepare([...args.slice(0,5),1001,...args.slice(6)]),/magazine_draft_changed/);
+ for(let i=0;i<6;i++)assert.equal((await prepare()).rows[0].v,true);assert.equal((await prepare()).rows[0].v,false);
+ await assert.rejects(q('select * from private.nh7_magazine_verify_window_v582'),/permission denied/);
+ await db.exec('reset role');await q("update private.nh7_magazine_verify_window_v582 set window_start=now()-interval '11 minutes' where actor=$1",[OWNER]);
+ await actor('service_role');assert.equal((await prepare()).rows[0].v,true);
+ await actor('authenticated',OWNER);await save(gmonth,1,[change('hr',hr,false,{title:'Edited'})]);
+ await actor('service_role');await assert.rejects(attest(),/magazine_revision_changed/);
+ const latest=[OWNER,gmonth,2,...args.slice(3)];assert.equal((await prepare(latest)).rows[0].v,true);
+ await db.exec('reset role');await q('update private.nh7_admin_members_v350 set is_active=false where user_id=$1',[OWNER]);
+ await actor('service_role');await assert.rejects(attest(latest),/owner_required/);
+ await db.exec('reset role');await q('update private.nh7_admin_members_v350 set is_active=true where user_id=$1',[OWNER]);await q("update auth.users set banned_until=now()+interval '1 day' where id=$1",[OWNER]);
+ await actor('service_role');await assert.rejects(attest(latest),/owner_required/);
+ await db.exec('reset role');await q('update auth.users set banned_until=null where id=$1',[OWNER]);
+ await actor('service_role');assert.equal((await attest(latest)).rows[0].v.verified,true);
+ await actor('anon');assert.equal((await cat('hr',12,null,gmonth)).items.length,0);
+ await actor('authenticated',OWNER);const gated=(await dir(gmonth)).items[0];assert.equal(gated.revision,2);assert.equal(gated.issues[0].verified,true);assert.equal(gated.issues[0].published,false);
+ console.log('PASS service-only gateway SQL: exact draft revision/metadata, explicit owner verification and revocation/ban recheck, bounded six-attempt durable window, zero publication.');
  console.log('PASS isolated magazine SQL: service-only verified immutable assets, no auto seed/publish, authenticated Owner draft/atomic publication, stale/invalid/foreign/locale/ACL rejection, scoped revocation and keyset catalog.');
  }finally{await db.close()}
  const {verifyMagazineAsset,magazineAssetPaths}=await import('../supabase/review/magazine-public-v582/verify-asset.mjs');
@@ -47,6 +80,29 @@ const OWNER='00000000-0000-4000-8000-000000000001',MEMBER='00000000-0000-4000-80
  await assert.rejects(verifyMagazineAsset(meta,{fetchImpl:async()=>new Response(Buffer.concat([pdf,Buffer.from('x')]),{headers:{'Content-Type':'application/pdf'}}),inspectPdf:inspected}),/magazine_overflow/);
  await assert.rejects(verifyMagazineAsset(meta,{fetchImpl:async()=>new Response(Buffer.from(pdf.toString().replace('fixture','changed')),{headers:{'Content-Type':'application/pdf'}}),inspectPdf:inspected}),/magazine_pdf_checksum/);
  await assert.rejects(verifyMagazineAsset(meta,{fetchImpl,inspectPdf:null}),/pdf_inspector_required/);
+ const {createMagazineVerificationGateway}=await import('../supabase/review/magazine-public-v582/verify-gateway.mjs');
+ let mode='ok',prepareCalls=[],attestCalls=[],authCalls=0,fetches=0;
+ const requestBody={...meta,expected_revision:1},origin='https://app.example.invalid';
+ const gateway=createMagazineVerificationGateway({allowedOrigins:[origin],verifiedUser:async token=>{authCalls++;if(mode==='bad-auth'||token!=='signed-test-token')throw Error('SECRET');return {id:OWNER,user_metadata:{role:'fake'}}},
+ prepare:async a=>{prepareCalls.push(a);if(mode==='owner-denied')throw Error('SECRET');return mode!=='limit'},
+ fetchImpl:async(url,opts)=>{fetches++;assert.equal(opts.headers,undefined,'Auth does not travel to website');if(mode==='bad-pdf')return new Response('wrong',{headers:{'Content-Type':'text/plain'}});return fetchImpl(url,opts)},inspectPdf:inspected,
+ attest:async a=>{attestCalls.push(a);if(mode==='stale')throw Error('SECRET');return {contract:582,verified:true,month:a.p_month,language:a.p_language,sha:mode==='bad-receipt'?cov:a.p_sha}}});
+ const invoke=(payload=requestBody,opts={})=>gateway(new Request('https://edge.example.invalid/verify',{method:'POST',headers:{Origin:origin,Authorization:'Bearer signed-test-token','Content-Type':'application/json',...opts.headers},body:JSON.stringify(payload),...Object.fromEntries(Object.entries(opts).filter(([k])=>k!=='headers'))}));
+ let reply=await invoke();assert.equal(reply.status,200);assert.equal(reply.headers.get('access-control-allow-origin'),origin);assert.equal(reply.headers.get('cache-control'),'no-store');assert.deepEqual(await reply.json(),{ok:true,code:'verified',contract:582,month,language:'fa',sha:meta.sha});
+ assert.equal(prepareCalls[0].p_actor,OWNER);assert.deepEqual(prepareCalls[0],attestCalls[0]);assert.equal(fetches,2);
+ for(const payload of [{...requestBody,actor:MEMBER},{...requestBody,url:'https://evil.invalid'},{...requestBody,expected_revision:0},{...requestBody,pages:1.5},{...requestBody,sha:'a'.repeat(1025)}])assert.equal((await invoke(payload)).status,400);
+ assert.equal((await invoke(requestBody,{headers:{Origin:'https://evil.invalid'}})).status,403);
+ assert.equal((await invoke(requestBody,{headers:{Authorization:'Bearer wrong'}})).status,401);
+ const preflight=new Request('https://edge.example.invalid/verify',{method:'OPTIONS',headers:{Origin:origin,'Access-Control-Request-Method':'POST','Access-Control-Request-Headers':'authorization,content-type,apikey'}});
+ assert.equal((await gateway(preflight)).status,204);
+ assert.equal((await gateway(new Request('https://edge.example.invalid/verify',{method:'OPTIONS',headers:{Origin:origin,'Access-Control-Request-Method':'POST','Access-Control-Request-Headers':'x-unknown'}}))).status,403);
+ assert.equal(prepareCalls.length,1);assert.equal(attestCalls.length,1);assert.equal(fetches,2);
+ for(const [m,status] of [['bad-auth',401],['owner-denied',403],['limit',429],['bad-pdf',409]]){mode=m;reply=await invoke();assert.equal(reply.status,status);assert.ok(!(await reply.text()).includes('SECRET'))}
+ assert.equal(attestCalls.length,1);assert.equal(fetches,3);
+ for(const m of ['stale','bad-receipt']){mode=m;reply=await invoke();assert.equal(reply.status,409);assert.ok(!(await reply.text()).includes('SECRET'))}
+ const delayed=createMagazineVerificationGateway({allowedOrigins:[origin],verifiedUser:async()=>({id:OWNER}),prepare:async()=>{await new Promise(r=>setTimeout(r,25));return true},attest:async()=>{throw Error('must never attest')},inspectPdf:inspected,fetchImpl:async()=>{throw Error('must never fetch')},deadlineMs:5});
+ reply=await delayed(new Request('https://edge.example.invalid/verify',{method:'POST',headers:{Origin:origin,Authorization:'Bearer signed-test-token','Content-Type':'application/json'},body:JSON.stringify(requestBody)}));assert.equal(reply.status,409);
+ console.log('PASS pure owner attestation gateway: strict bounded request/CORS/auth, current service permit, website no credential, bad file/stale receipt/deadline fail closed.');
  console.log('PASS pure trusted asset verifier: fixed public source paths, bounded exact PDF/cover hashes, page inspector required, no redirect/auth or writes.');
  if(process.env.NH7_MAGAZINE_ORIGINAL_DIR){
   const dir=process.env.NH7_MAGAZINE_ORIGINAL_DIR,path=require('node:path'),{execFileSync}=require('node:child_process');
