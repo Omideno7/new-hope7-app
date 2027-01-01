@@ -30,7 +30,7 @@ exact('scripts/verify-batch4-safety.py',[
 assert DATE_FIXTURES=={'scripts/verify-batch1-browser.cjs','scripts/verify-batch2-browser.cjs','scripts/fixtures/wave6-user.cjs','scripts/verify-batch3b-browser.cjs','scripts/verify-performance-wave1-browser.cjs','scripts/verify-local-first-wave2-browser.cjs','scripts/verify-sermon-note-direction.cjs','scripts/verify-user-writing-direction.cjs','scripts/verify-profile-search-inbox-qa.cjs','scripts/fixtures/wave3-admin.cjs'}
 assert PUBLIC_UI=={'js/app.js','js/nh7-access-bootstrap-v230.js','js/nh7-audio-classic-v484.js','js/nh7-global-search-direct-v562.js','js/nh7-protected-audio-gate-v316.js','js/nh7-sermon-social-v443.js','js/nh7-admin-sermon-integrity-v421.js','js/nh7-admin-storage-orphan-guard-v510.js'}
 assert EXISTING==DATE_FIXTURES|SCHOOL_UI|PUBLIC_UI|{RUNTIME,READER,'scripts/verify-wave66-postgres.cjs','docs/RELEASE_ROADMAP_2026_2027_FA.md','scripts/batch4_accepted_source.py','scripts/verify-batch4-safety.py','scripts/school_accepted_source_v580.py','scripts/verify-batch3b-safety.py','scripts/verify-wave8-safety.py'}
-assert NEW=={'scripts/battery_stage1_accepted_source.py','scripts/verify-battery-stage1.cjs','scripts/verify-battery-stage1.py','scripts/verify-battery-reader.cjs','scripts/build-school-retry-policy.py','scripts/verify-school-retry-policy.cjs','supabase/review/school-progression-v580/retry-policy.sql',LIBRARY_ACL,'scripts/verify-school-assessment-restart.cjs','scripts/fixtures/school-legacy-live-v581.json','scripts/verify-public-sermon-review.cjs','scripts/verify-public-sermon-browser.cjs','scripts/verify-public-sermon-admin-browser.cjs'}|SERMON_REVIEW
+assert NEW=={'scripts/battery_stage1_accepted_source.py','scripts/verify-battery-stage1.cjs','scripts/verify-battery-stage1.py','scripts/verify-battery-reader.cjs','scripts/build-school-retry-policy.py','scripts/verify-school-retry-policy.cjs','supabase/review/school-progression-v580/retry-policy.sql',LIBRARY_ACL,'scripts/verify-school-assessment-restart.cjs','scripts/fixtures/school-legacy-live-v581.json','scripts/verify-public-sermon-review.cjs','scripts/verify-public-sermon-browser.cjs','scripts/verify-public-sermon-admin-browser.cjs','scripts/verify-magazine-browser.cjs'}|SERMON_REVIEW
 # Second narrow performance delta: retain all authority, openBook and server checks.
 exact(READER,[
  ('  catalogBusy=true;\n  try{','  catalogBusy=true;lastCatalog=Date.now();\n  try{'),
@@ -55,7 +55,7 @@ exact('scripts/verify-batch1-browser.cjs',[
  ("const ep=await ec.newPage();await f.ready(ep,base);","const ep=await ec.newPage();await ep.clock.setFixedTime(new Date('2026-10-18T12:00:00Z'));await f.ready(ep,base);")
 ])
 exact('scripts/verify-batch2-browser.cjs',[
- ('}finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});',"}finally{await browser.close()}})().then(()=>require('node:child_process').execFileSync(process.execPath,['scripts/verify-public-sermon-browser.cjs',base],{stdio:'inherit'})).then(()=>require('node:child_process').execFileSync(process.execPath,['scripts/verify-public-sermon-admin-browser.cjs',base],{stdio:'inherit'})).catch(e=>{console.error(e);process.exitCode=1});"),
+ ('}finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});',"}finally{await browser.close()}})().then(()=>require('node:child_process').execFileSync(process.execPath,['scripts/verify-public-sermon-browser.cjs',base],{stdio:'inherit'})).then(()=>require('node:child_process').execFileSync(process.execPath,['scripts/verify-public-sermon-admin-browser.cjs',base],{stdio:'inherit'})).then(()=>require('node:child_process').execFileSync(process.execPath,['scripts/verify-magazine-browser.cjs',base],{stdio:'inherit'})).catch(e=>{console.error(e);process.exitCode=1});"),
  ("p=await ctx.newPage();await f.ready(p,base);","p=await ctx.newPage();await p.clock.setFixedTime(new Date('2026-10-18T12:00:00Z'));await f.ready(p,base);")
 ])
 for path in DATE_FIXTURES:subprocess.run(['node','--check',path],check=True)
@@ -114,10 +114,11 @@ subprocess.run(['node','scripts/verify-public-sermon-review.cjs'],check=True)
 
 # Public UI scope and independent browser regression are pinned; legacy guards still run.
 public_sermon_ui_hashes={
+ 'scripts/verify-magazine-browser.cjs':'3d7c143c5cec40463417cd48e8c9677207696e39531c9bf3e299fac833dcde1d',
  'js/nh7-admin-sermon-integrity-v421.js':'baa054cbb9f55cf310b1d6279f75a48df4da485ca81dafcfc8a71f40f6240269',
  'js/nh7-admin-storage-orphan-guard-v510.js':'417ce44d07bc4d76c7b677c3f9139d6ec5970f6f4ebb0a8984968ddfc1c35039',
  'scripts/verify-public-sermon-admin-browser.cjs':'8a12f26ffa8260a4caf96ee05e5c9865e5b6b699fcb8ddbcab8ad075623a7b95',
- 'js/app.js':'7501084a0d481f05acc2f4c5c12794f3388c624541baa0ae75a37af4bffc867f',
+ 'js/app.js':'1a5798aac532b291e015e095f86e51340c94f4fff1493c3a3c2665e7467399c6',
  'js/nh7-access-bootstrap-v230.js':'76d9ff0ea33071dec379cf83d536443e0937cbef55bc643985da10244e29caa3',
  'js/nh7-audio-classic-v484.js':'a1423f06da57121965cfc2763780a8cbefb5e9cf1b6df990738150f272cbef59',
  'js/nh7-global-search-direct-v562.js':'2212e170f98d6f904ace0df94d6d8a686a97e109db6be8164f2bed6109518463',
