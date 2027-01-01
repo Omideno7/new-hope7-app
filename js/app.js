@@ -2397,8 +2397,9 @@ const magazineIssuesV582=Object.freeze([
  ['2026-12','en',3556396,14,'b7e418e647a93030bca078fdb29a17599c2162c59d062e9f9da0ffb2169d0f51','From Glory to Glory','220a9714536045bc9ee58480e3f87b6bc8128a2ffd39f2ba2581b0eb8c1375e4'],
  ['2026-12','hr',2739140,14,'beefc10fd084d4f55ce6d1bc6b46f0ebc7f51d3ffd5a4956c85dc120831e4366','Iz slave u slavu','907e86ac1ffc177b37f3632a33506d3a1f8bc73d474aba2272c782b36803bed2']
 ].map(([month,language,bytes,pages,sha,title,cover_sha])=>Object.freeze({month,language,bytes,pages,sha,title,cover_sha,legacy:true})));
-let magazineBlobV582='',magazineAbortV582=null;
+let magazineBlobV582='',magazineAbortV582=null,magazineReconnectV582=null;
 function closeMagazineReaderV582(){
+ if(magazineReconnectV582){window.removeEventListener('online',magazineReconnectV582);magazineReconnectV582=null}
  if(magazineBlobV582){URL.revokeObjectURL(magazineBlobV582);magazineBlobV582=''}
  if(magazineAbortV582){magazineAbortV582.abort();magazineAbortV582=null}
 }
@@ -2511,13 +2512,16 @@ async function magazineDynamicReadV582(row){
  });
  return bytes&&await magazineVerifiedV582(bytes,row)?bytes:null;
 }
+function magazineDynamicCapacityV582(rows,row){
+ const rest=rows.filter(m=>m.key!==magazineDynamicKeyV582(row));
+ if(rest.length>=NH7_MAGAZINE_MAX_ITEMS||rest.reduce((n,m)=>n+m.row.bytes,0)+row.bytes>NH7_MAGAZINE_MAX_BYTES)throw Error('magazine_capacity');
+}
 async function magazineDynamicPutV582(row,bytes,signal){
  // Only a row admitted by the validated online catalog can create a download.
  if(!magazineAdmittedV582.has(row)||!magazineDynamicRowV582(row)||!await magazineVerifiedV582(bytes,row))throw Error('invalid_magazine_download');
  const key=magazineDynamicKeyV582(row);
  return magazineDynamicTxnV582('readwrite',(meta,pdf,set,run)=>magazineDynamicInventoryV582(meta,run,rows=>{
-  const rest=rows.filter(m=>m.key!==key);
-  if(rest.length>=NH7_MAGAZINE_MAX_ITEMS||rest.reduce((n,m)=>n+m.row.bytes,0)+row.bytes>NH7_MAGAZINE_MAX_BYTES)throw Error('magazine_capacity');
+  magazineDynamicCapacityV582(rows,row);
   meta.put({key,row});pdf.put(bytes,key);set(true);
  }),signal);
 }
@@ -2525,10 +2529,35 @@ async function magazineDynamicRemoveV582(row){
  const key=magazineDynamicKeyV582(row);
  return magazineDynamicTxnV582('readwrite',(meta,pdf,set)=>{meta.delete(key);pdf.delete(key);set(true)});
 }
+async function magazineSavedRowsV582(language){
+ let rows=[],error=false;
+ try{rows=await magazineDynamicListV582(language)}catch(_){error=true}
+ try{if('caches' in window&&await caches.has(NH7_MAGAZINE_CACHE)){
+  const c=await caches.open(NH7_MAGAZINE_CACHE),keys=new Set((await c.keys()).map(k=>k.url));
+  rows.push(...magazineIssuesV582.filter(r=>r.language===language&&keys.has(magazineKeyV582(r).url)));
+ }}catch(_){error=true}
+ return {rows:rows.sort((a,b)=>b.month.localeCompare(a.month)||a.sha.localeCompare(b.sha)),error};
+}
+const magazineSavedKeyV582=r=>r.legacy?'legacy/'+r.month+'/'+r.language+'/'+r.sha:magazineDynamicKeyV582(r);
+async function magazineReadAnyV582(row){return row.legacy?magazineCachedV582(row):magazineDynamicReadV582(row)}
+async function magazineSaveAnyV582(row,signal){
+ if(row.legacy)return magazineSaveV582(row,signal);
+ if(!magazineAdmittedV582.has(row))throw Error('invalid_magazine_download');
+ const cached=await magazineDynamicReadV582(row);if(cached)return cached;
+ // Reject known-full storage before a costly PDF transfer; the final writable
+ // transaction still checks quota atomically against concurrent saves.
+ await magazineDynamicTxnV582('readonly',(meta,pdf,set,run)=>magazineDynamicInventoryV582(meta,run,rows=>{magazineDynamicCapacityV582(rows,row);set(true)}),signal);
+ const bytes=await magazineFetchV582(row,signal);
+ await magazineDynamicPutV582(row,bytes,signal);return bytes;
+}
+async function magazineRemoveAnyV582(row){
+ if(row.legacy){const c=await caches.open(NH7_MAGAZINE_CACHE);return c.delete(magazineKeyV582(row))}
+ return magazineDynamicRemoveV582(row);
+}
 function magazineStyleV582(){
  if(document.getElementById('nh7MagazineStyleV582'))return;
  const el=document.createElement('style');el.id='nh7MagazineStyleV582';el.textContent=`
- .nh7-magazine582{display:grid;gap:14px;min-width:0}.nh7-magazine-hero582{padding:clamp(16px,4vw,27px);border:1px solid var(--line);border-radius:24px;background:linear-gradient(145deg,color-mix(in srgb,var(--brand,#135c87) 15%,var(--card,#fff)),var(--card,#fff));color:var(--ink)}.nh7-magazine-hero582 h2{margin:8px 0;font-size:clamp(1.35rem,3vw,2rem)}.nh7-magazine-hero582 p{margin:0;line-height:1.75;color:var(--muted)}.nh7-magazine-kicker582{font-size:.77rem;font-weight:800;color:var(--brand)}.nh7-magazine-grid582{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:14px}.nh7-magazine-card582{overflow:hidden;min-width:0;display:grid;grid-template-columns:minmax(88px,38%) minmax(0,1fr);gap:14px;align-items:start;padding:14px;border:1px solid var(--line);border-radius:18px;background:var(--card);color:var(--ink)}.nh7-magazine-cover582{width:100%;aspect-ratio:3/4;object-fit:contain;background:color-mix(in srgb,var(--brand,#135c87) 10%,var(--card,#fff));border-radius:12px}.nh7-magazine-copy582{min-width:0;display:grid;gap:10px;overflow-wrap:anywhere}.nh7-magazine-copy582 h3{margin:0;line-height:1.5}.nh7-magazine-copy582 p{margin:0;color:var(--muted);font-size:.86rem}.nh7-magazine-copy582 button,.nh7-magazine-reader582 button,.nh7-magazine-reader582 a{min-height:44px}.nh7-magazine-reader582 [hidden]{display:none!important}.nh7-magazine-reader582{min-width:0;display:grid;gap:12px}.nh7-magazine-reader582 iframe{border:1px solid var(--line);border-radius:12px;width:100%;height:clamp(320px,67dvh,1000px);background:#fff}.nh7-magazine-reader-head582{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.nh7-magazine-reader582 [role=status]{line-height:1.65;margin:0}.nh7-magazine-reader582 a{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+ .nh7-magazine582{display:grid;gap:14px;min-width:0}.nh7-magazine-hero582{padding:clamp(16px,4vw,27px);border:1px solid var(--line);border-radius:24px;background:linear-gradient(145deg,color-mix(in srgb,var(--brand,#135c87) 15%,var(--card,#fff)),var(--card,#fff));color:var(--ink)}.nh7-magazine-hero582 h2{margin:8px 0;font-size:clamp(1.35rem,3vw,2rem)}.nh7-magazine-hero582 p{margin:0;line-height:1.75;color:var(--muted)}.nh7-magazine-kicker582{font-size:.77rem;font-weight:800;color:var(--brand)}.nh7-magazine-grid582{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:14px}.nh7-magazine-card582{overflow:hidden;min-width:0;display:grid;grid-template-columns:minmax(88px,38%) minmax(0,1fr);gap:14px;align-items:start;padding:14px;border:1px solid var(--line);border-radius:18px;background:var(--card);color:var(--ink)}.nh7-magazine-cover582{width:100%;aspect-ratio:3/4;object-fit:contain;background:color-mix(in srgb,var(--brand,#135c87) 10%,var(--card,#fff));border-radius:12px}.nh7-magazine-local-card582{grid-template-columns:1fr}.nh7-magazine-nav582{display:flex;flex-wrap:wrap;gap:8px}.nh7-magazine-nav582 button{min-height:44px}.nh7-magazine-copy582{min-width:0;display:grid;gap:10px;overflow-wrap:anywhere}.nh7-magazine-copy582 h3{margin:0;line-height:1.5}.nh7-magazine-copy582 p{margin:0;color:var(--muted);font-size:.86rem}.nh7-magazine-copy582 button,.nh7-magazine-reader582 button,.nh7-magazine-reader582 a{min-height:44px}.nh7-magazine-reader582 [hidden]{display:none!important}.nh7-magazine-reader582{min-width:0;display:grid;gap:12px}.nh7-magazine-reader582 iframe{border:1px solid var(--line);border-radius:12px;width:100%;height:clamp(320px,67dvh,1000px);background:#fff}.nh7-magazine-reader-head582{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.nh7-magazine-reader582 [role=status]{line-height:1.65;margin:0}.nh7-magazine-reader582 a{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
  `;document.head.appendChild(el)
 }
 function magazineMonthV582(row){
@@ -2540,32 +2569,44 @@ async function magazinesV582(params={}){
  const live=()=>{try{routeCheckWave6(ticket);return true}catch{return false}};
  const validMonth=x=>typeof x==='string'&&/^(20[2-9][0-9]|2100)-(0[1-9]|1[0-2])$/.test(x);
  const month=validMonth(params.issue)?params.issue:null,before=!month&&validMonth(params.before)?params.before:null;
- let rows=[],next=null;
- try{
+ const explicitLocal=params.saved===true,local=explicitLocal||navigator.onLine===false;
+ const savedLabel=l223('نسخه‌های ذخیره‌شده','Saved downloads','Spremljena izdanja');
+ const allLabel=l223('همهٔ مجلات','All magazines','Svi časopisi');
+ const button=(label,p={},cls='secondary-btn',attr='')=>`<button type="button" class="${cls}" data-go="magazines" data-params='${html(JSON.stringify(p))}' ${attr}>${html(label)}</button>`;
+ if(!explicitLocal){magazineReconnectV582=()=>{if(live())navigate('magazines',params,true)};window.addEventListener('online',magazineReconnectV582)}
+ let rows=[],next=null,localError=false;
+ if(local){
+  const saved=await magazineSavedRowsV582(language);if(!live())return;rows=saved.rows;localError=saved.error;
+ }else try{
   const catalog=await window.NH7PublicMagazinesV582.catalog(language,{before,month});
   if(!live())return;
   if(catalog===null)rows=magazineIssuesV582.filter(x=>x.language===language&&(!before||x.month<before));
   else {rows=catalog.items.map(x=>{const r=Object.freeze({...x});if(r.legacy&&!magazineStarterV582(r))throw Error('unapproved_legacy');return r});for(const r of rows)magazineAdmittedV582.add(r);next=catalog.next}
- }catch(_){if(!live())return;view.innerHTML=`<section class="card" data-magazine-unavailable582><h2>${html(tr('magazines'))}</h2><p role="status">${html(l223('فهرست مجلات اکنون در دسترس نیست. دوباره تلاش کنید.','The magazine catalog is unavailable. Try again.','Katalog časopisa nije dostupan. Pokušajte ponovno.'))}</p><button class="primary-btn" data-go="magazines" data-params='${html(JSON.stringify({issue:month,before}))}'>${html(l223('تلاش دوباره','Try again','Pokušaj ponovno'))}</button></section>`;return}
- const row=month?rows.find(x=>x.month===month):null;
+ }catch(_){if(!live())return;view.innerHTML=`<section class="card" data-magazine-unavailable582><h2>${html(tr('magazines'))}</h2><p role="status">${html(l223('فهرست مجلات اکنون در دسترس نیست. دوباره تلاش کنید.','The magazine catalog is unavailable. Try again.','Katalog časopisa nije dostupan. Pokušajte ponovno.'))}</p>${button(l223('تلاش دوباره','Try again','Pokušaj ponovno'),{issue:month,before},'primary-btn')}${button(savedLabel,{saved:true},'secondary-btn','data-magazine-downloads582')}</section>`;return}
+ // Local metadata is never admitted to the online public catalog or used for a network URL.
+ const row=local?(typeof params.download==='string'?rows.find(r=>magazineSavedKeyV582(r)===params.download):month?rows.find(r=>r.month===month):null):month?rows.find(x=>x.month===month):null;
  if(!row){
-  view.innerHTML=`<section class="nh7-magazine582" data-magazine-lang582="${html(state.lang)}"><header class="nh7-magazine-hero582"><span class="nh7-magazine-kicker582">${html(l223('امید نو ۷ · خواندن رایگان','NEW HOPE 7 · FREE READING','NEW HOPE 7 · BESPLATNO ČITANJE'))}</span><h2>${html(tr('magazines'))}</h2><p>${html(l223('هر ماه، مجلهٔ کلیسا را با طراحی و صفحات اصلی بخوانید؛ بدون نیاز به ثبت‌نام.','Read the church magazine in its original design and pages, without an account.','Čitajte crkveni časopis u izvornom dizajnu i formatu, bez računa.'))}</p></header><div class="nh7-magazine-grid582">${rows.map((r)=>`<article class="nh7-magazine-card582" data-magazine-issue582="${r.month}"><img class="nh7-magazine-cover582" src="${html(magazineAssetV582(r,'cover.webp'))}" loading="lazy" decoding="async" referrerpolicy="no-referrer" alt=""><div class="nh7-magazine-copy582"><h3>${html(r.title)}</h3><p>${html(magazineMetaV582(r))}</p><button class="primary-btn" data-go="magazines" data-params='${html(JSON.stringify({issue:r.month}))}'>${html(l223('مطالعهٔ مجله','Read magazine','Čitaj časopis'))}</button></div></article>`).join('')}</div>${!rows.length?'<p role="status">'+html(l223('شماره‌ای در این زبان یافت نشد.','No issues found in this language.','Nema brojeva na ovom jeziku.'))+'</p>':''}${next?`<button class="secondary-btn" data-go="magazines" data-params='${html(JSON.stringify({before:next}))}'>${html(l223('شماره‌های قدیمی‌تر','Older issues','Stariji brojevi'))}</button>`:''}${(before||month)?`<button class="secondary-btn" data-go="magazines">${html(l223('همهٔ مجلات','All magazines','Svi časopisi'))}</button>`:''}</section>`;return;
+  const nav=local?button(allLabel,{},'secondary-btn','data-magazine-online582'):button(savedLabel,{saved:true},'secondary-btn','data-magazine-downloads582');
+  const subtitle=local?l223('فقط نسخه‌هایی که روی این دستگاه ذخیره کرده‌اید. نسخه‌های قدیمی ممکن است دیگر آنلاین منتشر نباشند.','Copies saved on this device only. Older copies may no longer be published online.','Samo izdanja spremljena na ovom uređaju. Starija izdanja možda više nisu objavljena.'):l223('هر ماه، مجلهٔ کلیسا را با طراحی و صفحات اصلی بخوانید؛ بدون نیاز به ثبت‌نام.','Read the church magazine in its original design and pages, without an account.','Čitajte crkveni časopis u izvornom dizajnu i formatu, bez računa.');
+  view.innerHTML=`<section class="nh7-magazine582" ${local?'data-magazine-saved582':'data-magazine-lang582'}="${html(language)}"><header class="nh7-magazine-hero582"><span class="nh7-magazine-kicker582">${html(l223('امید نو ۷ · خواندن رایگان','NEW HOPE 7 · FREE READING','NEW HOPE 7 · BESPLATNO ČITANJE'))}</span><h2>${html(local?savedLabel:tr('magazines'))}</h2><p>${html(subtitle)}</p></header><nav class="nh7-magazine-nav582">${nav}</nav><div class="nh7-magazine-grid582">${rows.map(r=>`<article class="nh7-magazine-card582${local?' nh7-magazine-local-card582':''}" data-magazine-issue582="${r.month}">${local?'':`<img class="nh7-magazine-cover582" src="${html(magazineAssetV582(r,'cover.webp'))}" loading="lazy" decoding="async" referrerpolicy="no-referrer" alt="">`}<div class="nh7-magazine-copy582"><h3>${html(r.title)}</h3><p>${html(magazineMetaV582(r)+(local?' · '+r.sha.slice(0,12):''))}</p>${button(l223('مطالعهٔ مجله','Read magazine','Čitaj časopis'),local?{saved:true,download:magazineSavedKeyV582(r)}:{issue:r.month},'primary-btn')}</div></article>`).join('')}</div>${localError?'<p role="status">'+html(l223('بعضی نسخه‌های ذخیره‌شده در دسترس نیستند.','Some saved copies are unavailable.','Neka spremljena izdanja nisu dostupna.'))+'</p>':''}${!rows.length?'<p role="status">'+html(local?l223('نسخه‌ای برای این زبان ذخیره نشده است.','No saved copies in this language.','Nema spremljenih izdanja na ovom jeziku.'):l223('شماره‌ای در این زبان یافت نشد.','No issues found in this language.','Nema brojeva na ovom jeziku.'))+'</p>':''}${next?button(l223('شماره‌های قدیمی‌تر','Older issues','Stariji brojevi'),{before:next}):''}${!local&&(before||month)?button(allLabel):''}</section>`;return;
  }
- const source=magazineAssetV582(row);
- view.innerHTML=`<section class="card nh7-magazine-reader582" data-magazine-reader582="${row.month}" data-magazine-language582="${row.language}"><header><h2>${html(row.title)}</h2><p class="muted">${html(magazineMetaV582(row))}</p></header><div class="nh7-magazine-reader-head582"><button type="button" class="secondary-btn" data-go="magazines">${html(l223('همهٔ مجلات','All magazines','Svi časopisi'))}</button><button type="button" class="primary-btn" data-magazine-save582>${html(l223('ذخیره برای آفلاین','Save offline','Spremi za offline'))}</button><button type="button" class="secondary-btn" data-magazine-remove582 hidden>${html(l223('حذف نسخهٔ آفلاین','Remove offline copy','Ukloni offline kopiju'))}</button><a class="secondary-btn" href="${html(source)}" rel="noopener noreferrer" target="_blank">${html(l223('باز کردن PDF اصلی در مرورگر','Open original PDF in browser','Otvori izvorni PDF u pregledniku'))}</a></div><p role="status" class="muted"></p><div data-magazine-frame582></div></section>`;
+ const source=local?'':magazineAssetV582(row);
+ view.innerHTML=`<section class="card nh7-magazine-reader582" data-magazine-reader582="${row.month}" data-magazine-language582="${row.language}"><header><h2>${html(row.title)}</h2><p class="muted">${html(magazineMetaV582(row)+(local?' · '+row.sha.slice(0,12):''))}</p></header><div class="nh7-magazine-reader-head582">${button(local?savedLabel:allLabel,local?{saved:true}:{})}${local?'':button(savedLabel,{saved:true},'secondary-btn','data-magazine-downloads582')}<button type="button" class="primary-btn" data-magazine-save582 hidden>${html(l223('ذخیره برای آفلاین','Save offline','Spremi za offline'))}</button><button type="button" class="secondary-btn" data-magazine-remove582 hidden>${html(l223('حذف نسخهٔ آفلاین','Remove offline copy','Ukloni offline kopiju'))}</button>${local?'':`<a class="secondary-btn" href="${html(source)}" rel="noopener noreferrer" target="_blank">${html(l223('باز کردن PDF اصلی در مرورگر','Open original PDF in browser','Otvori izvorni PDF u pregledniku'))}</a>`}</div><p role="status" class="muted"></p><div data-magazine-frame582></div></section>`;
  const host=view.querySelector('[data-magazine-reader582]'),status=host.querySelector('[role=status]'),frameHost=host.querySelector('[data-magazine-frame582]'),save=host.querySelector('[data-magazine-save582]'),remove=host.querySelector('[data-magazine-remove582]');
  const active=()=>live()&&host.isConnected;
+ const canSave=()=>!local&&navigator.onLine!==false;
  const display=(bytes)=>{if(!active())return;if(magazineBlobV582)URL.revokeObjectURL(magazineBlobV582);magazineBlobV582=bytes?URL.createObjectURL(new Blob([bytes],{type:'application/pdf'})):'';
-  const frame=document.createElement('iframe');frame.title=row.title;frame.referrerPolicy='no-referrer';frame.src=magazineBlobV582||source;frameHost.replaceChildren(frame);
-  save.hidden=!!bytes||!magazineStarterV582(row);remove.hidden=!bytes;
-  status.textContent=bytes?l223('نسخهٔ اصلی بررسی‌شده، برای مطالعهٔ آفلاین ذخیره است.','Verified original saved for offline reading.','Provjereni izvornik spremljen za offline čitanje.'):l223('برای بزرگ‌نمایی و ورق زدن، از نمایشگر PDF یا دکمهٔ باز کردن فایل اصلی استفاده کنید.','Use the PDF viewer or open the original for zoom and page navigation.','Koristite PDF preglednik ili otvorite izvornik za zumiranje i stranice.')};
- save.hidden=!magazineStarterV582(row);const cached=await magazineCachedV582(row);if(!active())return;
- if(cached||navigator.onLine!==false)display(cached);else status.textContent=l223('این شماره هنوز برای آفلاین ذخیره نشده است.','This issue is not saved offline yet.','Ovaj broj još nije spremljen za offline čitanje.');
- save.onclick=async()=>{if(!active()||save.disabled||!magazineStarterV582(row))return;save.disabled=true;const c=new AbortController();magazineAbortV582=c;status.textContent=l223('در حال بررسی و دریافت فایل اصلی…','Verifying and downloading the original…','Provjera i preuzimanje izvornika…');
+  frameHost.replaceChildren();
+  if(bytes||canSave()){const frame=document.createElement('iframe');frame.title=row.title;frame.referrerPolicy='no-referrer';frame.src=magazineBlobV582||source;frameHost.append(frame)}
+  save.hidden=!!bytes||!canSave();remove.hidden=!bytes&&!local;
+  status.textContent=bytes?l223('نسخهٔ اصلی بررسی‌شده، برای مطالعهٔ آفلاین ذخیره است.','Verified original saved for offline reading.','Provjereni izvornik spremljen za offline čitanje.'):canSave()?l223('برای بزرگ‌نمایی و ورق زدن، از نمایشگر PDF یا دکمهٔ باز کردن فایل اصلی استفاده کنید.','Use the PDF viewer or open the original for zoom and page navigation.','Koristite PDF preglednik ili otvorite izvornik za zumiranje i stranice.'):l223('نسخهٔ ذخیره‌شده در دسترس نیست یا آسیب دیده است.','The saved copy is unavailable or damaged.','Spremljeno izdanje nije dostupno ili je oštećeno.')};
+ let cached=null;try{cached=await magazineReadAnyV582(row)}catch(_){}
+ if(!active())return;display(cached);
+ save.onclick=async()=>{if(!active()||save.disabled||save.hidden||!canSave())return;save.disabled=true;const c=new AbortController();magazineAbortV582=c;status.textContent=l223('در حال بررسی و دریافت فایل اصلی…','Verifying and downloading the original…','Provjera i preuzimanje izvornika…');
   const timeout=setTimeout(()=>c.abort(),45000);
-  try{const bytes=await magazineSaveV582(row,c.signal);if(active())display(bytes)}catch(e){if(active())status.textContent=l223('ذخیرهٔ آفلاین ممکن نشد. فایل اصلی را در مرورگر باز کنید یا دوباره تلاش کنید.','Offline save unavailable. Open the original in your browser or try again.','Offline spremanje nije dostupno. Otvorite izvornik u pregledniku ili pokušajte ponovno.')}
+  try{const bytes=await magazineSaveAnyV582(row,c.signal);if(active())display(bytes)}catch(e){if(active())status.textContent=e.message==='magazine_capacity'?l223('فضای دانلود مجلات پر است. ابتدا یک نسخهٔ ذخیره‌شده را حذف کنید.','Magazine download limit reached. Remove a saved copy first.','Dosegnuto je ograničenje preuzimanja. Prvo uklonite spremljeno izdanje.'):l223('ذخیرهٔ آفلاین ممکن نشد. فایل اصلی را در مرورگر باز کنید یا دوباره تلاش کنید.','Offline save unavailable. Open the original in your browser or try again.','Offline spremanje nije dostupno. Otvorite izvornik u pregledniku ili pokušajte ponovno.')}
   finally{clearTimeout(timeout);if(magazineAbortV582===c)magazineAbortV582=null;if(active())save.disabled=false}};
- remove.onclick=async()=>{if(!active()||remove.disabled)return;remove.disabled=true;try{const c=await caches.open(NH7_MAGAZINE_CACHE);await c.delete(magazineKeyV582(row));if(active()){if(navigator.onLine!==false)display(null);else{closeMagazineReaderV582();frameHost.replaceChildren();save.hidden=false;remove.hidden=true;status.textContent=l223('نسخهٔ آفلاین حذف شد.','Offline copy removed.','Offline kopija uklonjena.')}}}catch{if(active())status.textContent=l223('حذف انجام نشد.','Could not remove.','Uklanjanje nije uspjelo.')}finally{if(active())remove.disabled=false}};
+ remove.onclick=async()=>{if(!active()||remove.disabled||remove.hidden)return;remove.disabled=true;try{await magazineRemoveAnyV582(row);if(active()){display(null);remove.hidden=true;status.textContent=l223('نسخهٔ آفلاین حذف شد.','Offline copy removed.','Offline kopija uklonjena.')}}catch{if(active())status.textContent=l223('حذف انجام نشد.','Could not remove.','Uklanjanje nije uspjelo.')}finally{if(active())remove.disabled=false}};
 }
 
 async function more(){

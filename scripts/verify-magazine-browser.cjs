@@ -48,15 +48,17 @@ const host='https://omideno7church.com',langMonth=/^\/assets\/magazines\/(202[67
  await p.evaluate(()=>NH7_NAVIGATE('magazines',{issue:'https://example.com/evil.pdf'}));await list.waitFor();assert.equal(await list.locator('[data-magazine-issue582]').count(),2);assert.equal(await reader.count(),0);
  assert.ok(!api.calls.some(r=>/library.*access/.test(r.name)||(/magazine/.test(r.name)&&r.uid)),'Magazine path never requests credentials or private library access');
  // Active contract is authoritative, even if a previous release showed bundled starter entries.
- const hash='a'.repeat(64),cover='b'.repeat(64),months=Array.from({length:12},(_,i)=>'2028-'+String(12-i).padStart(2,'0'));
+ const dynamicBytes=Buffer.alloc(1024,32);dynamicBytes.write('%PDF-1.7\nfixture');const hash=crypto.createHash('sha256').update(dynamicBytes).digest('hex'),cover='b'.repeat(64),months=Array.from({length:12},(_,i)=>'2028-'+String(12-i).padStart(2,'0'));
  const dynamic=(month,language)=>({month,language,title:'Dynamic '+language+' '+month,sha:hash,bytes:1024,pages:15,cover_sha:cover,legacy:false});
- let response='active',requests=[];
+ const revisedBytes=Buffer.from(dynamicBytes);revisedBytes[30]=42;const revisedHash=crypto.createHash('sha256').update(revisedBytes).digest('hex');
+ let response='active',requests=[],dynamicFetches=0,holdDynamic=null;
  api.state.publicMagazines=async(body,headers)=>{
   assert.equal(headers.authorization,undefined);assert.equal(headers.cookie,undefined);assert.equal(body.p_limit,12);requests.push(body);
   const l=body.p_language;let items=body.p_month?[dynamic(body.p_month,l)]:body.p_before_month?[dynamic('2027-12',l)]:months.map(m=>dynamic(m,l)),next_month=body.p_month||body.p_before_month?null:months.at(-1);
   if(response==='missing')return {status:404,json:{code:'PGRST202',message:'Could not find function nh7_public_magazines_v582 in schema cache'}};
   if(response==='denied')return {status:403,json:{code:'denied'}};
   if(response==='empty'){items=[];next_month=null}
+  if(response==='revised')items=items.map(r=>({...r,sha:revisedHash,title:r.title+' revised'}));
   if(response==='legacy'||response==='legacy-valid'){const r=rows.find(r=>r.language===l);items=[{...r,cover_sha:response==='legacy'?cover:r.cover_sha}];next_month=null}
   if(response==='unordered')items.reverse();
   if(response==='cursor')next_month='2026-01';
@@ -65,11 +67,12 @@ const host='https://omideno7church.com',langMonth=/^\/assets\/magazines\/(202[67
   return {json:{contract:582,language:l,items,next_month}};
  };
  await c.route(host+'/assets/magazines/**',async route=>{
-  const u=new URL(route.request().url());if(!u.pathname.includes('/'+hash+'/'))return route.fallback();
+  const u=new URL(route.request().url());const revised=u.pathname.includes('/'+revisedHash+'/');if(!revised&&!u.pathname.includes('/'+hash+'/'))return route.fallback();
   assert.ok(/^\/assets\/magazines\/20\d{2}-\d{2}\/(fa|en|hr)\//.test(u.pathname),u.href);
   assert.ok(u.pathname.endsWith('/magazine.pdf')||u.pathname.endsWith('/cover-'+cover+'.webp'));
   assert.equal(route.request().headers().authorization,undefined);
-  return route.fulfill({body:'synthetic',contentType:u.pathname.endsWith('.pdf')?'application/pdf':'image/webp'});
+  if(u.pathname.endsWith('.pdf')){if(route.request().resourceType()==='fetch'){dynamicFetches++;if(holdDynamic)await holdDynamic}return route.fulfill({body:revised?revisedBytes:dynamicBytes,contentType:'application/pdf',headers:{'Access-Control-Allow-Origin':base,'Content-Length':String(dynamicBytes.length)}})}
+  return route.fulfill({body:'synthetic',contentType:'image/webp'});
  });
  await p.evaluate(()=>NH7_NAVIGATE('magazines'));await p.waitForSelector('[data-magazine-issue582="2028-12"]');
  assert.equal(await list.locator('[data-magazine-issue582]').count(),12);
@@ -79,7 +82,45 @@ const host='https://omideno7church.com',langMonth=/^\/assets\/magazines\/(202[67
  assert.equal(requests.at(-1).p_before_month,'2028-01');assert.equal(await list.locator('[data-magazine-issue582]').count(),1);
  await list.locator('[data-magazine-issue582] button').click();await reader.waitFor();await p.waitForSelector('[data-magazine-frame582] iframe');
  assert.equal(requests.at(-1).p_month,'2027-12');assert.ok((await reader.locator('iframe').getAttribute('src')).endsWith('/'+hash+'/magazine.pdf'));
- assert.equal(await reader.locator('[data-magazine-save582]').isVisible(),false,'Dynamic offline not yet available');
+ assert.equal(await reader.locator('[data-magazine-save582]').isVisible(),true);
+ const beforeSave=dynamicFetches;await reader.locator('[data-magazine-save582]').click();
+ await p.waitForFunction(()=>document.querySelector('[data-magazine-frame582] iframe')?.src.startsWith('blob:'));
+ assert.equal(dynamicFetches,beforeSave+1,'One explicit fetch for a verified local copy');
+ const savedBlob=await reader.locator('iframe').getAttribute('src');
+ await p.evaluate(()=>NH7_NAVIGATE('magazines',{issue:'2027-12'}));await reader.waitFor();await p.waitForFunction(()=>document.querySelector('[data-magazine-frame582] iframe')?.src.startsWith('blob:'));
+ assert.equal(dynamicFetches,beforeSave+1,'Cached copy does not fetch again');
+ assert.equal(await p.evaluate(async u=>{try{await fetch(u);return false}catch{return true}},savedBlob),true);
+ response='revised';await p.evaluate(()=>NH7_NAVIGATE('magazines',{issue:'2027-12'}));await reader.waitFor();await p.waitForSelector('[data-magazine-frame582] iframe');assert.ok((await reader.locator('iframe').getAttribute('src')).endsWith('/'+revisedHash+'/magazine.pdf'));
+ await reader.locator('[data-magazine-save582]').click();await p.waitForFunction(()=>document.querySelector('[data-magazine-frame582] iframe')?.src.startsWith('blob:'));
+ assert.equal(dynamicFetches,beforeSave+2);
+ await c.setOffline(true);await p.evaluate(()=>NH7_NAVIGATE('magazines'));const local=p.locator('[data-magazine-saved582]');await local.waitFor();
+ assert.equal(await local.locator('[data-magazine-issue582]').count(),2);assert.equal(await local.locator('img').count(),0);assert.equal(await local.locator('[data-magazine-issue582]').filter({hasText:hash.slice(0,12)}).count(),1);
+ await local.locator('[data-magazine-issue582]').filter({hasText:hash.slice(0,12)}).locator('button').click();await reader.waitFor();await p.waitForFunction(()=>document.querySelector('[data-magazine-frame582] iframe')?.src.startsWith('blob:'));
+ assert.equal(await reader.locator('a').count(),0,'Local-only reader has no online asset link');
+ assert.equal(await reader.locator('[data-magazine-save582]').isVisible(),false);
+ await p.selectOption('#langSelect','fa');await p.waitForSelector('[data-magazine-saved582=fa]');assert.equal(await local.locator('[data-magazine-issue582]').count(),0);
+ await p.selectOption('#langSelect','hr');await p.waitForSelector('[data-magazine-reader582][data-magazine-language582=hr]');await p.waitForFunction(()=>document.querySelector('[data-magazine-frame582] iframe')?.src.startsWith('blob:'));
+ await p.evaluate(()=>NH7_NAVIGATE('magazines'));await local.waitFor();
+ response='empty';await c.setOffline(false);await list.waitFor();assert.equal(await list.locator('[data-magazine-issue582]').count(),0,'Reconnect withdrawal authoritative');
+ await list.locator('[data-magazine-downloads582]').click();await local.waitFor();assert.equal(await local.locator('[data-magazine-issue582]').count(),2,'Both previously public versions separately managed');
+ await local.locator('[data-magazine-issue582]').filter({hasText:hash.slice(0,12)}).locator('button').click();await reader.waitFor();await p.waitForFunction(()=>document.querySelector('[data-magazine-frame582] iframe')?.src.startsWith('blob:'));
+ await reader.locator('[data-magazine-remove582]').click();await p.waitForFunction(()=>!document.querySelector('[data-magazine-frame582] iframe'));await reader.locator('button[data-go=magazines]').click();await local.waitFor();assert.equal(await local.locator('[data-magazine-issue582]').count(),1);
+ // Corrupted saved copy stays removable, and must never be shown or fetched.
+ await p.evaluate(async hash=>{const r=(await magazineDynamicListV582('hr')).find(x=>x.sha===hash);await magazineDynamicTxnV582('readwrite',(m,d)=>d.put(new ArrayBuffer(r.bytes),magazineDynamicKeyV582(r)))},revisedHash);
+ const fetchesBeforeCorrupt=dynamicFetches;await local.locator('[data-magazine-issue582] button').click();await reader.waitFor();await p.waitForFunction(()=>document.querySelector('[data-magazine-reader582] [role=status]')?.textContent.includes('oštećeno'));
+ assert.equal(await reader.locator('iframe').count(),0);assert.equal(await reader.locator('a').count(),0);assert.equal(dynamicFetches,fetchesBeforeCorrupt);
+ await reader.locator('[data-magazine-remove582]').click();await p.waitForFunction(()=>document.querySelector('[data-magazine-reader582] [role=status]')?.textContent.includes('uklonjena'));await reader.locator('button[data-go=magazines]').click();await local.waitFor();assert.equal(await local.locator('[data-magazine-issue582]').count(),0);
+ response='active';await p.evaluate(()=>NH7_NAVIGATE('magazines',{issue:'2027-12'}));await reader.waitFor();await p.waitForSelector('[data-magazine-frame582] iframe');
+ // Preflight rejects known-full storage without a fresh PDF request.
+ await p.evaluate(async()=>{for(let i=1;i<=8;i++){const bytes=new TextEncoder().encode('%PDF-1.7 fixture '+i).buffer,sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join(''),row=Object.freeze({month:'2030-'+String(i).padStart(2,'0'),language:'en',title:'Quota '+i,bytes:bytes.byteLength,pages:1,sha,cover_sha:'b'.repeat(64),legacy:false});magazineAdmittedV582.add(row);await magazineDynamicPutV582(row,bytes)}});
+ const fullBefore=dynamicFetches;await reader.locator('[data-magazine-save582]').click();await p.waitForFunction(()=>document.querySelector('[data-magazine-reader582] [role=status]')?.textContent.includes('ograničenje'));assert.equal(dynamicFetches,fullBefore);
+ await p.evaluate(async()=>{for(const r of await magazineDynamicListV582('en'))await magazineDynamicRemoveV582(r)});
+ // A route change during a held response must abort and never persist the PDF.
+ let release;holdDynamic=new Promise(r=>release=r);await reader.locator('[data-magazine-save582]').click();
+ for(let i=0;i<100&&dynamicFetches===fullBefore;i++)await new Promise(r=>setTimeout(r,20));assert.equal(dynamicFetches,fullBefore+1);
+ await p.evaluate(()=>NH7_NAVIGATE('more'));await p.waitForSelector('[data-more-navigation456]');release();holdDynamic=null;
+ assert.deepEqual(await p.evaluate(()=>magazineDynamicListV582('hr')),[]);
+ await p.evaluate(()=>NH7_NAVIGATE('magazines',{issue:'2027-12'}));await reader.waitFor();await p.waitForSelector('[data-magazine-frame582] iframe');assert.ok((await reader.locator('iframe').getAttribute('src')).startsWith(host));
  await p.selectOption('#langSelect','fa');await p.waitForSelector('[data-magazine-language582=fa]');await p.waitForSelector('[data-magazine-frame582] iframe');assert.equal(requests.at(-1).p_language,'fa');
  response='legacy-valid';await p.evaluate(()=>NH7_NAVIGATE('magazines'));await p.waitForSelector('[data-magazine-issue582="2027-01"]');assert.equal(await list.locator('img').first().getAttribute('src'),host+'/assets/magazines/2027-01/fa/cover.webp');
  for(const bad of ['invalid','malicious','legacy','unordered','cursor','denied','missing']){
@@ -88,8 +129,7 @@ const host='https://omideno7church.com',langMonth=/^\/assets\/magazines\/(202[67
  response='empty';await p.evaluate(()=>NH7_NAVIGATE('magazines'));await list.waitFor();assert.equal(await list.locator('[data-magazine-issue582]').count(),0);
  response='missing';await p.reload();await f.ready(p,base);await p.evaluate(()=>NH7_NAVIGATE('magazines'));await p.waitForSelector('[data-magazine-unavailable582]');assert.equal(await list.count(),0,'Active flag survives reload');
  assert.ok(requests.length>=9);
- // Separate dynamic IDB primitives are not yet exposed by the UI. Exercise
- // the real app's browser implementation, not a mock storage adapter.
+ // Independently exercise storage limits and integrity through the actual primitives, not a mock adapter.
  const primitive=await p.evaluate(async()=>{
   const make=async(i,n=32,language=i%2?'fa':'en')=>{
    const bytes=new ArrayBuffer(n),v=new Uint8Array(bytes);
@@ -137,6 +177,6 @@ const host='https://omideno7church.com',langMonth=/^\/assets\/magazines\/(202[67
  await c.setOffline(false);
  console.log('PASS dynamic public magazine IDB primitives: explicit admitted data, duplicate and concurrent count quota, exact 40MiB cap, abort, corruption, per-language metadata and persisted offline read/removal');
 
- console.log('PASS actual guest magazine catalog/reader, 6 exact locale issues, 3 widths, dynamic pagination/exact month, authoritative empty/reload, invalid locale/legacy/path/cursor/order rejection, no prefetch or private requests, checksum reject'+(dir?', original verified save/offline/reopen/removal':' (synthetic invalid PDF; real PDF offline test is separate)'));
+ console.log('PASS actual dynamic save/offline/reconnect/withdrawal, same-month versions, corrupted copy removal, locale isolation; actual guest magazine catalog/reader, 6 exact locale issues, 3 widths, dynamic pagination/exact month, authoritative empty/reload, invalid locale/legacy/path/cursor/order rejection, no prefetch or private requests, checksum reject'+(dir?', original verified save/offline/reopen/removal':' (synthetic invalid PDF; real PDF offline test is separate)'));
  await c.close();
 }finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});
