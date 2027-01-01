@@ -37,6 +37,9 @@ async function storageRemove(bucket,path){
 }
 async function removeUrlIfUnreferenced(raw,{excludeId=''}={}){
   const info=parseStorageUrl(raw);if(!info)return false;
+  // Language-specific approvals may still reference an old generic cover. Avoid a
+  // check/delete race with the new editor; cover cleanup needs its own reviewed inventory.
+  if(info.bucket===COVER_BUCKET)return false;
   const rows=await fetchSermonRefs();
   const stillUsed=rows.some(r=>String(r.id)!==String(excludeId||'')&&(String(r.audio_url||'')===String(raw||'')||String(r.cover_url||'')===String(raw||'')));
   if(stillUsed)return false;

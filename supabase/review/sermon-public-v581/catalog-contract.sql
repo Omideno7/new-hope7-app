@@ -104,25 +104,97 @@ create view private.nh7_public_sermon_eligible_v581 with (security_invoker=true)
  where m.public_listening and s.category_id is distinct from '266ea7a2-c1cb-4847-bd53-c8c8341817b0'::uuid and private.nh7_sermon_object_path_v581(s.audio_url,'church-audio')=r.audio_path and (s.category_id is null or cat.is_active);
 revoke all on table private.nh7_public_sermon_eligible_v581 from public,anon,authenticated,service_role;
 
+-- Owner-only editor revision is an opaque digest of the recording, category, actual
+-- object versions and prior language rows. No raw path or owner UID in the directory.
+create function private.nh7_sermon_review_revision_v581(p_id uuid)
+returns text language sql stable set search_path='' as $$
+ select md5(jsonb_build_object('row',to_jsonb(s),'category',to_jsonb(cat),'asset',jsonb_build_array(a.id,a.updated_at),'legacy_cover',jsonb_build_array(c.id,c.updated_at),'languages',
+ coalesce((select jsonb_agg(jsonb_build_object('row',to_jsonb(m),'asset',jsonb_build_array(co.id,co.updated_at)) order by m.audio_language)
+ from private.nh7_sermon_publication_v581 m left join storage.objects co on co.bucket_id='nh7-sermon-covers' and co.name=private.nh7_sermon_object_path_v581(m.cover_url,'nh7-sermon-covers') where m.sermon_id=s.id),'[]'::jsonb))::text)
+ from public.sermons s left join public.sermon_categories cat on cat.id=s.category_id
+ left join storage.objects a on a.bucket_id='church-audio' and a.name=private.nh7_sermon_object_path_v581(s.audio_url,'church-audio')
+ left join storage.objects c on c.bucket_id='nh7-sermon-covers' and c.name=private.nh7_sermon_object_path_v581(s.cover_url,'nh7-sermon-covers') where s.id=p_id
+$$;
+revoke all on function private.nh7_sermon_review_revision_v581(uuid) from public,anon,authenticated,service_role;
+
+-- Suggestions only: exact category identity AND its three observed labels, confirmed
+-- by owner on Jan 1. Renamed/inactive/unknown category => no suggestion, never a write.
+create function private.nh7_sermon_language_suggestion_v581(p_id uuid,p_fa text,p_en text,p_hr text,p_active boolean)
+returns jsonb language sql immutable set search_path='' as $$
+ select case
+ when p_active is not true then '[]'::jsonb
+ when p_id='6c717085-e2da-4b90-ba27-3c9a669acda9'::uuid and (p_fa,p_en,p_hr)=('فارسی و انگلیسی','persian and english','perziski i engeleski') then '["fa","en"]'::jsonb
+ when p_id='e9b49ed3-ca57-4c1e-952f-73046e45e556'::uuid and (p_fa,p_en,p_hr)=('انگلیسی و کرواسی','English & Croatian','Engeleski i Hrvatski') then '["en","hr"]'::jsonb
+ when p_id='d62ad78c-d352-44b4-91dc-8974070eb324'::uuid and (p_fa,p_en,p_hr)=('انگلیسی','English','Engeleski') then '["en"]'::jsonb
+ else '[]'::jsonb end
+$$;
+revoke all on function private.nh7_sermon_language_suggestion_v581(uuid,text,text,text,boolean) from public,anon,authenticated,service_role;
+
 -- Owner admin directory: no unauthorised title or classification disclosure. Empty
 -- classification stays empty rather than pretending that a translated title is audio.
-create function public.nh7_admin_sermon_classifications_v581(p_limit integer default 60,p_offset integer default 0)
+create function public.nh7_admin_sermon_classifications_v581(p_limit integer default 60,p_offset integer default 0,p_sermon_id uuid default null,p_query text default null)
 returns jsonb language plpgsql stable security definer set search_path='' as $$
-declare rows jsonb; page_size integer:=least(100,greatest(1,coalesce(p_limit,60))); page_offset integer:=coalesce(p_offset,0);
+declare rows jsonb; page_size integer:=least(100,greatest(1,coalesce(p_limit,60))); page_offset integer:=coalesce(p_offset,0); has_more boolean;
 begin
  if auth.uid() is null or not coalesce(private.nh7_admin_is_owner_v350(),false) then raise exception 'owner_required' using errcode='42501';end if;
- if page_offset<0 or page_offset>10000 then raise exception 'invalid_sermon_page';end if;
- select coalesce(jsonb_agg(to_jsonb(x) order by x.sort_order,x.id),'[]'::jsonb) into rows from (
-  select s.id,s.title_fa,s.title_en,s.title_hr,s.is_published,s.sort_order,
-    coalesce((select jsonb_agg(jsonb_build_object('audio_language',m.audio_language,'public_listening',m.public_listening,'eligible',exists(select 1 from private.nh7_public_sermon_eligible_v581 v where v.id=m.sermon_id and v.audio_language=m.audio_language),'approved_cover_url',m.cover_url) order by m.audio_language) from private.nh7_sermon_publication_v581 m where m.sermon_id=s.id),'[]'::jsonb) as classifications,
-    case when private.nh7_sermon_object_path_v581(s.cover_url,'nh7-sermon-covers') is not null then s.cover_url else null end as existing_cover_url
-  from public.sermons s
-  order by s.sort_order,s.id limit page_size offset page_offset
- ) x;
- return jsonb_build_object('contract',581,'items',rows,'offset',page_offset,'limit',page_size);
+ if page_offset<0 or page_offset>10000 or length(coalesce(p_query,''))>100 then raise exception 'invalid_sermon_page';end if;
+ with candidates as (
+  select s.id,s.title_fa,s.title_en,s.title_hr,s.is_published,s.sort_order,s.category_id,
+   cat.name_fa as category_name_fa,cat.name_en as category_name_en,cat.name_hr as category_name_hr,
+   s.category_id='266ea7a2-c1cb-4847-bd53-c8c8341817b0'::uuid as school_private,
+   (s.category_id is null or cat.is_active is true) as category_active,
+   exists(select 1 from storage.objects a where a.bucket_id='church-audio' and a.name=private.nh7_sermon_object_path_v581(s.audio_url,'church-audio') and a.updated_at is not null) as audio_available,
+   private.nh7_sermon_language_suggestion_v581(s.category_id,cat.name_fa,cat.name_en,cat.name_hr,cat.is_active) as suggested_languages,
+   private.nh7_sermon_review_revision_v581(s.id) as revision,
+   coalesce((select jsonb_agg(jsonb_build_object('audio_language',m.audio_language,'public_listening',m.public_listening,'eligible',exists(select 1 from private.nh7_public_sermon_eligible_v581 v where v.id=m.sermon_id and v.audio_language=m.audio_language),'approved_cover_url',m.cover_url) order by m.audio_language) from private.nh7_sermon_publication_v581 m where m.sermon_id=s.id),'[]'::jsonb) as classifications,
+   case when exists(select 1 from storage.objects c where c.bucket_id='nh7-sermon-covers' and c.name=private.nh7_sermon_object_path_v581(s.cover_url,'nh7-sermon-covers') and c.updated_at is not null) then s.cover_url else null end as existing_cover_url
+  from public.sermons s left join public.sermon_categories cat on cat.id=s.category_id
+  where (p_sermon_id is null or s.id=p_sermon_id)
+   and (nullif(btrim(p_query),'') is null or strpos(lower(coalesce(s.title_fa,'')||' '||coalesce(s.title_en,'')||' '||coalesce(s.title_hr,'')||' '||coalesce(cat.name_fa,'')||' '||coalesce(cat.name_en,'')||' '||coalesce(cat.name_hr,'')),lower(btrim(p_query)))>0)
+  order by s.sort_order,s.id limit page_size+1 offset page_offset
+ ), page as (select * from candidates order by sort_order,id limit page_size)
+ select coalesce((select jsonb_agg(to_jsonb(x) order by x.sort_order,x.id) from page x),'[]'::jsonb),(select count(*)>page_size from candidates) into rows,has_more;
+ return jsonb_build_object('contract',581,'items',rows,'offset',page_offset,'limit',page_size,'has_more',has_more);
 end $$;
-revoke all on function public.nh7_admin_sermon_classifications_v581(integer,integer) from public,anon,authenticated,service_role;
-grant execute on function public.nh7_admin_sermon_classifications_v581(integer,integer) to authenticated;
+revoke all on function public.nh7_admin_sermon_classifications_v581(integer,integer,uuid,text) from public,anon,authenticated,service_role;
+grant execute on function public.nh7_admin_sermon_classifications_v581(integer,integer,uuid,text) to authenticated;
+
+-- One explicit Save, one transaction, max three distinct reviewed languages. A stale
+-- editor cannot overwrite another owner edit, changed category, or replaced audio.
+-- No partial bilingual save, no auto-publication, no legacy sermon or storage writes.
+create function public.nh7_admin_sermon_save_languages_v581(p_sermon_id uuid,p_expected_revision text,p_changes jsonb)
+returns jsonb language plpgsql security definer set search_path='' as $$
+declare actor uuid:=auth.uid(); s public.sermons; entry jsonb; lng text; listen boolean; cover text; old private.nh7_sermon_publication_v581; changed integer:=0;
+begin
+ if actor is null or not coalesce(private.nh7_admin_is_owner_v350(),false) then raise exception 'owner_required' using errcode='42501';end if;
+ if p_expected_revision is null or p_expected_revision !~ '^[a-f0-9]{32}$' or p_changes is null or jsonb_typeof(p_changes)<>'array' or jsonb_array_length(p_changes) not between 1 and 3 or octet_length(p_changes::text)>8192 then raise exception 'invalid_sermon_changes';end if;
+ for entry in select value from jsonb_array_elements(p_changes) loop
+  if jsonb_typeof(entry)<>'object' or not (entry ?& array['audio_language','public_listening','cover_url']) or (entry-array['audio_language','public_listening','cover_url'])<>'{}'::jsonb or jsonb_typeof(entry->'audio_language')<>'string' or (entry->>'audio_language') not in('fa','en','hr') or jsonb_typeof(entry->'public_listening')<>'boolean' or jsonb_typeof(entry->'cover_url') not in('null','string') then raise exception 'invalid_sermon_changes';end if;
+ end loop;
+ if (select count(distinct value->>'audio_language') from jsonb_array_elements(p_changes))<>jsonb_array_length(p_changes) then raise exception 'duplicate_sermon_language';end if;
+ select * into s from public.sermons where id=p_sermon_id for update;
+ if not found then raise exception 'sermon_not_found';end if;
+ if private.nh7_sermon_review_revision_v581(s.id) is distinct from p_expected_revision then raise exception 'sermon_review_changed' using errcode='40001';end if;
+ -- Lock current audio and category against replacement/rename for the transaction.
+ perform 1 from storage.objects where bucket_id='church-audio' and name=private.nh7_sermon_object_path_v581(s.audio_url,'church-audio') for share;
+ perform 1 from public.sermon_categories where id=s.category_id for share;
+ if private.nh7_sermon_review_revision_v581(s.id) is distinct from p_expected_revision then raise exception 'sermon_review_changed' using errcode='40001';end if;
+ for entry in select value from jsonb_array_elements(p_changes) loop
+  lng:=entry->>'audio_language';listen:=(entry->>'public_listening')::boolean;cover:=entry->>'cover_url';
+  select * into old from private.nh7_sermon_publication_v581 where sermon_id=s.id and audio_language=lng;
+  if listen and (s.is_published is not true or (s.category_id is not null and not exists(select 1 from public.sermon_categories where id=s.category_id and is_active))) then raise exception 'sermon_not_published';end if;
+  -- Revocation stays available even if a previously approved audio/cover was removed.
+  if not listen and found and old.cover_url is not distinct from cover then
+   update private.nh7_sermon_publication_v581 set public_listening=false,reviewed_by=actor,reviewed_at=now() where sermon_id=s.id and audio_language=lng;
+  else
+   perform public.nh7_admin_sermon_classify_v581(s.id,lng,listen,cover);
+  end if;
+  changed:=changed+1;
+ end loop;
+ return jsonb_build_object('contract',581,'id',s.id,'saved',changed);
+end $$;
+revoke all on function public.nh7_admin_sermon_save_languages_v581(uuid,text,jsonb) from public,anon,authenticated,service_role;
+grant execute on function public.nh7_admin_sermon_save_languages_v581(uuid,text,jsonb) to authenticated;
 
 -- Guest and signed-in people see only explicitly approved recordings in the selected
 -- language; translated titles are not evidence of recording language. No audio path,
