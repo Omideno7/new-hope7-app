@@ -46,6 +46,13 @@ function patchChildren(parent,next,ctx){
    else if(cursor&&!(cursor.nodeType===1&&cursor.id)&&sameType(cursor,incoming))node=cursor;
    if(!node)node=incoming.cloneNode(false);
    ctx.used.add(node);
+   // The final keyed Church Connect panel can already be in the right place
+   // after transient Workspace siblings. Remove only unmatched preceding siblings
+   // instead of detaching its live form (which cancels an in-progress touch/click).
+   if(node!==cursor&&cursor&&incoming.id==='nh7ConnectAdmin3B'&&!incoming.nextSibling&&node.parentNode===parent){
+     let probe=cursor;while(probe&&probe!==node)probe=probe.nextSibling;
+     if(probe===node){while(cursor!==node){const following=cursor.nextSibling;cursor.remove();cursor=following}}
+   }
    if(node!==cursor)parent.insertBefore(node,cursor);
    patchNode(node,incoming,ctx);
    cursor=node.nextSibling;
