@@ -1,7 +1,7 @@
 """Independent, exact current Stage 1 scope + behavior; no bypass of historical guards."""
 from pathlib import Path
 import subprocess,hashlib
-from battery_stage1_accepted_source import BASE,RUNTIME,READER,EXISTING,NEW,DATE_FIXTURES,SCHOOL_UI,RETRY_REVIEW,LIBRARY_ACL,before_battery,battery_paths
+from battery_stage1_accepted_source import BASE,RUNTIME,READER,EXISTING,NEW,DATE_FIXTURES,SCHOOL_UI,RETRY_REVIEW,LIBRARY_ACL,SERMON_REVIEW,before_battery,battery_paths
 paths=set(subprocess.check_output(['git','diff','--name-only',BASE]).decode().splitlines())|set(subprocess.check_output(['git','ls-files','--others','--exclude-standard']).decode().splitlines())
 assert paths==battery_paths(),paths^battery_paths()
 def exact(p,pairs):
@@ -20,14 +20,14 @@ exact(RUNTIME,[
  ("setInterval(patch,1800);setTimeout(patch,120);", "if(window.NH7PerformanceWave1?.visibleLoop)window.NH7PerformanceWave1.visibleLoop(patch,1800);else setInterval(patch,1800);setTimeout(patch,120);")
 ])
 # The frozen Batch4 guard is retained; only the scope projection and new independent test are added.
-p='scripts/batch4_accepted_source.py';s=before_battery(p).decode().replace('from functools import lru_cache','from functools import lru_cache\nif __package__:\n from .battery_stage1_accepted_source import prior_battery_bytes,battery_paths,RETRY_REVIEW,LIBRARY_ACL\nelse:\n from battery_stage1_accepted_source import prior_battery_bytes,battery_paths,RETRY_REVIEW,LIBRARY_ACL').replace('Path(p).read_bytes()','prior_battery_bytes(p)').replace("return set(verify4()['approved_paths'])","return set(verify4()['approved_paths'])|battery_paths()").replace("p.startswith(('js/','css/','supabase/'))}","p.startswith(('js/','css/','supabase/'))}|{RETRY_REVIEW,LIBRARY_ACL}");assert Path(p).read_text()==s
+p='scripts/batch4_accepted_source.py';s=before_battery(p).decode().replace('from functools import lru_cache','from functools import lru_cache\nif __package__:\n from .battery_stage1_accepted_source import prior_battery_bytes,battery_paths,RETRY_REVIEW,LIBRARY_ACL,SERMON_REVIEW\nelse:\n from battery_stage1_accepted_source import prior_battery_bytes,battery_paths,RETRY_REVIEW,LIBRARY_ACL,SERMON_REVIEW').replace('Path(p).read_bytes()','prior_battery_bytes(p)').replace("return set(verify4()['approved_paths'])","return set(verify4()['approved_paths'])|battery_paths()").replace("p.startswith(('js/','css/','supabase/'))}","p.startswith(('js/','css/','supabase/'))}|{RETRY_REVIEW,LIBRARY_ACL}|SERMON_REVIEW");assert Path(p).read_text()==s
 exact('scripts/verify-batch4-safety.py',[
  ('m=verify4();changed=',"from battery_stage1_accepted_source import battery_paths\nsubprocess.run(['python3','scripts/verify-battery-stage1.py'],check=True)\nm=verify4();changed="),
  ("assert changed==set(m['approved_paths']),changed^set(m['approved_paths'])","changed-=battery_paths()-set(m['approved_paths'])\nassert changed==set(m['approved_paths']),changed^set(m['approved_paths'])")
 ])
 assert DATE_FIXTURES=={'scripts/verify-batch1-browser.cjs','scripts/verify-batch2-browser.cjs','scripts/fixtures/wave6-user.cjs','scripts/verify-batch3b-browser.cjs','scripts/verify-performance-wave1-browser.cjs','scripts/verify-local-first-wave2-browser.cjs','scripts/verify-sermon-note-direction.cjs','scripts/verify-user-writing-direction.cjs','scripts/verify-profile-search-inbox-qa.cjs','scripts/fixtures/wave3-admin.cjs'}
 assert EXISTING==DATE_FIXTURES|SCHOOL_UI|{RUNTIME,READER,'scripts/verify-wave66-postgres.cjs','docs/RELEASE_ROADMAP_2026_2027_FA.md','scripts/batch4_accepted_source.py','scripts/verify-batch4-safety.py'}
-assert NEW=={'scripts/battery_stage1_accepted_source.py','scripts/verify-battery-stage1.cjs','scripts/verify-battery-stage1.py','scripts/verify-battery-reader.cjs','scripts/build-school-retry-policy.py','scripts/verify-school-retry-policy.cjs','supabase/review/school-progression-v580/retry-policy.sql',LIBRARY_ACL,'scripts/verify-school-assessment-restart.cjs','scripts/fixtures/school-legacy-live-v581.json'}
+assert NEW=={'scripts/battery_stage1_accepted_source.py','scripts/verify-battery-stage1.cjs','scripts/verify-battery-stage1.py','scripts/verify-battery-reader.cjs','scripts/build-school-retry-policy.py','scripts/verify-school-retry-policy.cjs','supabase/review/school-progression-v580/retry-policy.sql',LIBRARY_ACL,'scripts/verify-school-assessment-restart.cjs','scripts/fixtures/school-legacy-live-v581.json','scripts/verify-public-sermon-review.cjs'}|SERMON_REVIEW
 # Second narrow performance delta: retain all authority, openBook and server checks.
 exact(READER,[
  ('  catalogBusy=true;\n  try{','  catalogBusy=true;lastCatalog=Date.now();\n  try{'),
@@ -39,7 +39,7 @@ subprocess.run(['node','scripts/verify-battery-reader.cjs'],check=True)
 subprocess.run(['node','--check',RUNTIME],check=True)
 subprocess.run(['node','scripts/verify-battery-stage1.cjs'],check=True)
 assert RETRY_REVIEW=='supabase/review/school-progression-v580/retry-policy.sql'
-assert {x for x in paths if x.startswith('supabase/')}=={RETRY_REVIEW,LIBRARY_ACL}
+assert {x for x in paths if x.startswith('supabase/')}=={RETRY_REVIEW,LIBRARY_ACL}|SERMON_REVIEW
 subprocess.run(['python3','scripts/build-school-retry-policy.py','--check'],check=True)
 subprocess.run(['node','scripts/verify-school-retry-policy.cjs'],check=True)
 print('PASS exact Stage 1 UI/polling scope plus independently verified review-only School retry policy; no existing backend, migration, data or worker changes.')
@@ -92,3 +92,18 @@ for path,digest in school_ui_hashes.items():
 
 # Exact metadata only: ten legacy SQL declarations plus hash/ACL preflight in the review compiler.
 assert hashlib.sha256(Path('scripts/fixtures/school-legacy-live-v581.json').read_bytes()).hexdigest()=='0279f9195b204a6aa112cc24371b55a4833aebee928f95dcbe4339acad1821c7'
+
+# Production-approved narrow ACL receipt: exact server statement MD5, no replay path.
+acl_source=Path(LIBRARY_ACL).read_text()
+activated_sql='BEGIN;\n'+acl_source.split('-- FIXTURE-SQL-BEGIN\n')[1].split('-- FIXTURE-SQL-END')[0]+'COMMIT;\n'
+assert hashlib.md5(activated_sql.encode()).hexdigest()=='cfb752d43564da207283fd06c9b8e28e'
+assert hashlib.sha256(activated_sql.encode()).hexdigest()=='5052f80873ffdf862589086a8f96957a597b9d3e59885477e219a402e01b0a6f'
+assert SERMON_REVIEW=={'supabase/review/sermon-public-v581/index.ts', 'supabase/review/sermon-public-v581/catalog-contract.sql', 'supabase/review/sermon-public-v581/guest-sign.mjs'}
+public_sermon_review_hashes={
+ 'supabase/review/sermon-public-v581/catalog-contract.sql':'44ca7633d19ab2419d714bf397c4fec13a5ffd96e932f9e7bf552a0bc7d178df',
+ 'supabase/review/sermon-public-v581/guest-sign.mjs':'cd406291f99b31db15e02219897eeaf8822559f3a00d09b72f29b9e210d5b013',
+ 'supabase/review/sermon-public-v581/index.ts':'40098e5fcb2b119acbb9bb4703d01e9a555f0f6eb7c5defc96e3f979b58fedda',
+ 'scripts/verify-public-sermon-review.cjs':'024d1b23bc7aa8555d708cbe276ec1b5b0ea546f15e1e5c2c333af7b004736c6',
+}
+for p,digest in public_sermon_review_hashes.items():assert hashlib.sha256(Path(p).read_bytes()).hexdigest()==digest,p
+subprocess.run(['node','scripts/verify-public-sermon-review.cjs'],check=True)
