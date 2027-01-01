@@ -1,0 +1,62 @@
+/* Review-only Postgres & pure trusted asset verification; no live service. */
+const {PGlite}=require('@electric-sql/pglite'),assert=require('node:assert/strict'),fs=require('node:fs'),crypto=require('node:crypto');
+const OWNER='00000000-0000-4000-8000-000000000001',MEMBER='00000000-0000-4000-8000-000000000002',month='2027-02',fa='a'.repeat(64),en='b'.repeat(64),hr='c'.repeat(64),cov='d'.repeat(64);
+(async()=>{const db=new PGlite(),q=(s,p=[])=>db.query(s,p);try{
+ await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;create schema auth;create schema private;
+ create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+ create function private.nh7_admin_is_owner_v350() returns boolean language sql stable as $$select auth.uid()='${OWNER}'::uuid$$;
+ revoke all on schema private from public,anon,authenticated,service_role;grant usage on schema auth to anon,authenticated;`);
+ const sql=fs.readFileSync('supabase/review/magazine-public-v582/catalog-contract.sql','utf8');await assert.rejects(db.exec(sql),/isolated_public_magazine/);await db.exec("select set_config('nh7.review_only','synthetic-public-magazine-v582',false)");await db.exec(sql);
+ const actor=async(role,uid='')=>{await db.exec('reset role');await q("select set_config('request.jwt.claim.sub',$1,false)",[uid]);await db.exec('set role '+role)};
+ const cat=async(l,limit=12,before=null,m=null)=>(await q('select public.nh7_public_magazines_v582($1,$2,$3,$4) v',[l,limit,before,m])).rows[0].v;
+ const dir=async(m=null,limit=12,before=null)=>(await q('select public.nh7_admin_magazine_months_v582($1,$2,$3) v',[limit,before,m])).rows[0].v;
+ const change=(l,sha,published=false,extra={})=>({language:l,title:l==='fa'?'نمونه':'Fixture '+l,sha,bytes:1000,pages:15,cover_sha:cov,published,...extra});
+ const save=(m,rev,changes)=>q('select public.nh7_admin_save_magazine_month_v582($1,$2,$3::jsonb) v',[m,rev,JSON.stringify(changes)]);
+ const register=(m,l,s,legacy=false,bytes=1000,pages=15,cover=cov)=>q('select public.nh7_service_register_magazine_asset_v582($1,$2,$3,$4,$5,$6,$7)',[m,l,s,bytes,pages,cover,legacy]);
+ await actor('anon');assert.deepEqual((await cat('fa')).items,[]);await assert.rejects(dir(),/permission denied/);await assert.rejects(save(month,0,[change('fa',fa)]),/permission denied/);await assert.rejects(register(month,'fa',fa),/permission denied/);
+ await actor('authenticated',MEMBER);await assert.rejects(dir(),/owner_required/);await assert.rejects(save(month,0,[change('fa',fa)]),/owner_required/);await assert.rejects(register(month,'fa',fa),/permission denied/);
+ await actor('authenticated',OWNER);await assert.rejects(register(month,'fa',fa),/permission denied/);await assert.rejects(save(month,0,[change('fa',fa,true)]),/magazine_asset_not_verified/);assert.equal((await dir(month)).items.length,0,'Failed save rolls back month');
+ await save(month,0,[change('fa',fa),change('en',en),change('hr',hr)]);const drafts=(await dir(month)).items[0];assert.equal(drafts.revision,1);assert.equal(drafts.issues.length,3);assert.ok(drafts.issues.every(x=>!x.published&&!x.verified));
+ await actor('service_role');await assert.rejects(register(month,'fa',fa,true),/invalid_legacy_asset/);await register(month,'fa',fa);await register(month,'en',en);await assert.rejects(register(month,'fa',fa,false,1001),/magazine_asset_conflict/);
+ await actor('anon');assert.equal((await cat('fa')).items.length,0,'Verified asset does not publish draft');
+ await actor('authenticated',OWNER);await assert.rejects(save(month,1,[change('fa',fa,true),change('hr',hr,true)]),/magazine_asset_not_verified/);const undo=(await dir(month)).items[0];assert.equal(undo.revision,1);assert.ok(undo.issues.every(x=>!x.published));
+ await assert.rejects(save(month,0,[change('fa',fa,true)]),/magazine_revision_changed/);await assert.rejects(save(month,1,[change('fa',fa,true),change('fa',fa)]),/invalid_magazine_change/);
+ for(const bad of [{url:'https://evil.invalid'}, {pages:15.5},{bytes:20971521},{language:'ar'},{title:'\n'}, {sha:'not-a-sha'},{published:'true'},{cover_sha:'bad'}])await assert.rejects(save(month,1,[change('fa',fa,true,bad)]),/invalid_magazine_change/);
+ await save(month,1,[change('fa',fa,true),change('en',en,true)]);
+ await actor('anon');let result=await cat('fa');assert.equal(result.items.length,1);assert.deepEqual(Object.keys(result.items[0]).sort(),['bytes','cover_sha','language','legacy','month','pages','sha','title']);assert.equal(result.items[0].language,'fa');assert.equal((await cat('en')).items[0].sha,en);assert.equal((await cat('hr')).items.length,0);
+ for(const role of ['anon','authenticated','service_role']){await actor(role,role==='authenticated'?OWNER:'');for(const table of ['month','issue','asset'])await assert.rejects(q('select * from private.nh7_magazine_'+table+'_v582'),/permission denied/)}
+ await actor('service_role');await q('select public.nh7_service_revoke_magazine_asset_v582($1,$2,$3)',[month,'fa',fa]);await assert.rejects(register(month,'fa',fa),/magazine_asset_conflict/);
+ await actor('authenticated',OWNER);let revoked=(await dir(month)).items[0];assert.equal(revoked.revision,3);assert.equal(revoked.issues.find(i=>i.language==='fa').published,false);await assert.rejects(save(month,3,[change('fa',fa,true)]),/magazine_asset_not_verified/);
+ await actor('anon');assert.equal((await cat('fa')).items.length,0);assert.equal((await cat('en')).items.length,1,'Revocation scoped to one locale/version');
+ await actor('service_role');const legacy='6e01afe6742e9204a61b7cccfa936e1d54e946b0fcdd490437afb671ac680f6a',legacyCover='2edfcb2e2fb6f16c2ae1145733aaac8b2399dcedfeb38f6eb651e3caa121f790';await register('2027-01','fa',legacy,true,731155,15,legacyCover);
+ await register('2027-03','en',en);
+ await actor('authenticated',OWNER);await save('2027-01',0,[change('fa',legacy,true,{bytes:731155,cover_sha:legacyCover})]);await save('2027-03',0,[change('en',en,true)]);
+ const first=await dir(null,1);assert.equal(first.items[0].month,'2027-03');assert.equal(first.next_month,'2027-03');assert.equal((await dir(null,1,first.next_month)).items[0].month,month);
+ await actor('anon');const publicFirst=await cat('en',1);assert.equal(publicFirst.items[0].month,'2027-03');assert.equal(publicFirst.next_month,'2027-03');assert.equal((await cat('en',1,publicFirst.next_month)).items[0].month,month);assert.equal((await cat('fa',12,null,'2027-01')).items[0].legacy,true);assert.equal((await cat('hr',12,null,month)).items.length,0);
+ for(const args of [['tr'],['en',25],['en',1,'2027-13'],['en',1,'2027-03',month]])await assert.rejects(cat(...args),/invalid_magazine_filter/);
+ console.log('PASS isolated magazine SQL: service-only verified immutable assets, no auto seed/publish, authenticated Owner draft/atomic publication, stale/invalid/foreign/locale/ACL rejection, scoped revocation and keyset catalog.');
+ }finally{await db.close()}
+ const {verifyMagazineAsset,magazineAssetPaths}=await import('../supabase/review/magazine-public-v582/verify-asset.mjs');
+ const pdf=Buffer.from('%PDF-1.7\nSynthetic fixture only'),cover=Buffer.from('RIFF0000WEBPfixture'),sha=b=>crypto.createHash('sha256').update(b).digest('hex');
+ const meta={month,language:'fa',sha:sha(pdf),bytes:pdf.length,pages:2,cover_sha:sha(cover),legacy:false};const paths=magazineAssetPaths(meta);assert.ok(paths.pdf.endsWith('/'+meta.sha+'/magazine.pdf'));assert.ok(paths.cover.endsWith('/cover-'+meta.cover_sha+'.webp'));
+ const calls=[],fetchImpl=async(url,opts)=>{calls.push(url);assert.equal(opts.credentials,'omit');assert.equal(opts.redirect,'error');assert.equal(opts.referrerPolicy,'no-referrer');return new Response(url===paths.pdf?pdf:cover,{headers:{'Content-Type':url===paths.pdf?'application/pdf':'image/webp'}})};
+ const inspected=async(b,{maxPages})=>{assert.equal(maxPages,300);assert.deepEqual(Buffer.from(b),pdf);return 2};
+ const verified=await verifyMagazineAsset(meta,{fetchImpl,inspectPdf:inspected});assert.deepEqual(calls,[paths.pdf,paths.cover]);assert.equal(verified.p_sha,meta.sha);assert.equal(verified.p_cover_sha,meta.cover_sha);
+ await assert.rejects(verifyMagazineAsset({...meta,language:'https://evil.invalid'},{fetchImpl,inspectPdf:inspected}),/invalid_magazine_asset/);
+ await assert.rejects(verifyMagazineAsset(meta,{fetchImpl,inspectPdf:async()=>3}),/magazine_pdf_pages/);
+ await assert.rejects(verifyMagazineAsset(meta,{fetchImpl:async()=>new Response(Buffer.concat([pdf,Buffer.from('x')]),{headers:{'Content-Type':'application/pdf'}}),inspectPdf:inspected}),/magazine_overflow/);
+ await assert.rejects(verifyMagazineAsset(meta,{fetchImpl:async()=>new Response(Buffer.from(pdf.toString().replace('fixture','changed')),{headers:{'Content-Type':'application/pdf'}}),inspectPdf:inspected}),/magazine_pdf_checksum/);
+ await assert.rejects(verifyMagazineAsset(meta,{fetchImpl,inspectPdf:null}),/pdf_inspector_required/);
+ console.log('PASS pure trusted asset verifier: fixed public source paths, bounded exact PDF/cover hashes, page inspector required, no redirect/auth or writes.');
+ if(process.env.NH7_MAGAZINE_ORIGINAL_DIR){
+  const dir=process.env.NH7_MAGAZINE_ORIGINAL_DIR,path=require('node:path'),{execFileSync}=require('node:child_process');
+  const originals=[...fs.readFileSync('supabase/review/magazine-public-v582/catalog-contract.sql','utf8').matchAll(/\('(202[67]-\d\d)','(fa|en|hr)','([a-f0-9]{64})',(\d+),(\d+),'([a-f0-9]{64})'\)/g)];
+  assert.equal(originals.length,6);
+  for(const [,period,language,sha,bytes,pages,cover_sha]of originals){
+   const file=path.join(dir,period+'-'+language+'.pdf'),coverFile=path.join(dir,period+'-'+language+'.webp'),pdf=fs.readFileSync(file),cover=fs.readFileSync(coverFile),meta={month:period,language,sha,bytes:Number(bytes),pages:Number(pages),cover_sha,legacy:true},urls=magazineAssetPaths(meta);
+   const attested=await verifyMagazineAsset(meta,{fetchImpl:async url=>new Response(url===urls.pdf?pdf:cover,{headers:{'Content-Type':url===urls.pdf?'application/pdf':'image/webp'}}),inspectPdf:async b=>{assert.deepEqual(Buffer.from(b),pdf);return Number(execFileSync('pdfinfo',[file],{encoding:'utf8'}).match(/^Pages:\s+(\d+)/m)[1])}});assert.equal(attested.p_sha,sha);
+  }
+  console.log('PASS six original PDF + public WebP bytes through trusted verifier and independent PDF page inspector, offline fixture.');
+ }
+
+})().catch(e=>{console.error(e);process.exitCode=1});

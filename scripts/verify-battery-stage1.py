@@ -1,7 +1,7 @@
 """Independent, exact current Stage 1 scope + behavior; no bypass of historical guards."""
 from pathlib import Path
 import subprocess,hashlib
-from battery_stage1_accepted_source import BASE,RUNTIME,READER,EXISTING,NEW,DATE_FIXTURES,SCHOOL_UI,PUBLIC_UI,RETRY_REVIEW,LIBRARY_ACL,SERMON_REVIEW,before_battery,battery_paths
+from battery_stage1_accepted_source import BASE,RUNTIME,READER,EXISTING,NEW,DATE_FIXTURES,SCHOOL_UI,PUBLIC_UI,RETRY_REVIEW,LIBRARY_ACL,SERMON_REVIEW,MAGAZINE_REVIEW,before_battery,battery_paths
 paths=set(subprocess.check_output(['git','diff','--name-only',BASE]).decode().splitlines())|set(subprocess.check_output(['git','ls-files','--others','--exclude-standard']).decode().splitlines())
 assert paths==battery_paths(),paths^battery_paths()
 def exact(p,pairs):
@@ -20,7 +20,7 @@ exact(RUNTIME,[
  ("setInterval(patch,1800);setTimeout(patch,120);", "if(window.NH7PerformanceWave1?.visibleLoop)window.NH7PerformanceWave1.visibleLoop(patch,1800);else setInterval(patch,1800);setTimeout(patch,120);")
 ])
 # The frozen Batch4 guard is retained; only the scope projection and new independent test are added.
-p='scripts/batch4_accepted_source.py';s=before_battery(p).decode().replace('from functools import lru_cache','from functools import lru_cache\nif __package__:\n from .battery_stage1_accepted_source import prior_battery_bytes,battery_paths,RETRY_REVIEW,LIBRARY_ACL,SERMON_REVIEW\nelse:\n from battery_stage1_accepted_source import prior_battery_bytes,battery_paths,RETRY_REVIEW,LIBRARY_ACL,SERMON_REVIEW').replace('Path(p).read_bytes()','prior_battery_bytes(p)').replace("return set(verify4()['approved_paths'])","return set(verify4()['approved_paths'])|battery_paths()").replace("p.startswith(('js/','css/','supabase/'))}","p.startswith(('js/','css/','supabase/'))}|{RETRY_REVIEW,LIBRARY_ACL}|SERMON_REVIEW");assert Path(p).read_text()==s
+p='scripts/batch4_accepted_source.py';s=before_battery(p).decode().replace('from functools import lru_cache','from functools import lru_cache\nif __package__:\n from .battery_stage1_accepted_source import prior_battery_bytes,battery_paths,RETRY_REVIEW,LIBRARY_ACL,SERMON_REVIEW,MAGAZINE_REVIEW\nelse:\n from battery_stage1_accepted_source import prior_battery_bytes,battery_paths,RETRY_REVIEW,LIBRARY_ACL,SERMON_REVIEW,MAGAZINE_REVIEW').replace('Path(p).read_bytes()','prior_battery_bytes(p)').replace("return set(verify4()['approved_paths'])","return set(verify4()['approved_paths'])|battery_paths()").replace("p.startswith(('js/','css/','supabase/'))}","p.startswith(('js/','css/','supabase/'))}|{RETRY_REVIEW,LIBRARY_ACL}|SERMON_REVIEW|MAGAZINE_REVIEW");assert Path(p).read_text()==s
 exact('scripts/verify-batch4-safety.py',[
  ('m=verify4();changed=',"from battery_stage1_accepted_source import battery_paths,prior_battery_bytes\nsubprocess.run(['python3','scripts/verify-battery-stage1.py'],check=True)\nm=verify4();changed="),
  ("assert changed==set(m['approved_paths']),changed^set(m['approved_paths'])","changed-=battery_paths()-set(m['approved_paths'])\nassert changed==set(m['approved_paths']),changed^set(m['approved_paths'])"),
@@ -30,7 +30,7 @@ exact('scripts/verify-batch4-safety.py',[
 assert DATE_FIXTURES=={'scripts/verify-batch1-browser.cjs','scripts/verify-batch2-browser.cjs','scripts/fixtures/wave6-user.cjs','scripts/verify-batch3b-browser.cjs','scripts/verify-performance-wave1-browser.cjs','scripts/verify-local-first-wave2-browser.cjs','scripts/verify-sermon-note-direction.cjs','scripts/verify-user-writing-direction.cjs','scripts/verify-profile-search-inbox-qa.cjs','scripts/fixtures/wave3-admin.cjs'}
 assert PUBLIC_UI=={'js/app.js','js/nh7-access-bootstrap-v230.js','js/nh7-audio-classic-v484.js','js/nh7-global-search-direct-v562.js','js/nh7-protected-audio-gate-v316.js','js/nh7-sermon-social-v443.js','js/nh7-admin-sermon-integrity-v421.js','js/nh7-admin-storage-orphan-guard-v510.js'}
 assert EXISTING==DATE_FIXTURES|SCHOOL_UI|PUBLIC_UI|{RUNTIME,READER,'scripts/verify-wave66-postgres.cjs','docs/RELEASE_ROADMAP_2026_2027_FA.md','scripts/batch4_accepted_source.py','scripts/verify-batch4-safety.py','scripts/school_accepted_source_v580.py','scripts/verify-batch3b-safety.py','scripts/verify-wave8-safety.py'}
-assert NEW=={'scripts/battery_stage1_accepted_source.py','scripts/verify-battery-stage1.cjs','scripts/verify-battery-stage1.py','scripts/verify-battery-reader.cjs','scripts/build-school-retry-policy.py','scripts/verify-school-retry-policy.cjs','supabase/review/school-progression-v580/retry-policy.sql',LIBRARY_ACL,'scripts/verify-school-assessment-restart.cjs','scripts/fixtures/school-legacy-live-v581.json','scripts/verify-public-sermon-review.cjs','scripts/verify-public-sermon-browser.cjs','scripts/verify-public-sermon-admin-browser.cjs','scripts/verify-magazine-browser.cjs'}|SERMON_REVIEW
+assert NEW=={'scripts/battery_stage1_accepted_source.py','scripts/verify-battery-stage1.cjs','scripts/verify-battery-stage1.py','scripts/verify-battery-reader.cjs','scripts/build-school-retry-policy.py','scripts/verify-school-retry-policy.cjs','supabase/review/school-progression-v580/retry-policy.sql',LIBRARY_ACL,'scripts/verify-school-assessment-restart.cjs','scripts/fixtures/school-legacy-live-v581.json','scripts/verify-public-sermon-review.cjs','scripts/verify-public-sermon-browser.cjs','scripts/verify-public-sermon-admin-browser.cjs','scripts/verify-magazine-browser.cjs','scripts/verify-magazine-review.cjs','scripts/verify-magazine-admin-browser.cjs'}|SERMON_REVIEW|MAGAZINE_REVIEW
 # Second narrow performance delta: retain all authority, openBook and server checks.
 exact(READER,[
  ('  catalogBusy=true;\n  try{','  catalogBusy=true;lastCatalog=Date.now();\n  try{'),
@@ -42,7 +42,7 @@ subprocess.run(['node','scripts/verify-battery-reader.cjs'],check=True)
 subprocess.run(['node','--check',RUNTIME],check=True)
 subprocess.run(['node','scripts/verify-battery-stage1.cjs'],check=True)
 assert RETRY_REVIEW=='supabase/review/school-progression-v580/retry-policy.sql'
-assert {x for x in paths if x.startswith('supabase/')}=={RETRY_REVIEW,LIBRARY_ACL}|SERMON_REVIEW
+assert {x for x in paths if x.startswith('supabase/')}=={RETRY_REVIEW,LIBRARY_ACL}|SERMON_REVIEW|MAGAZINE_REVIEW
 subprocess.run(['python3','scripts/build-school-retry-policy.py','--check'],check=True)
 subprocess.run(['node','scripts/verify-school-retry-policy.cjs'],check=True)
 print('PASS exact Stage 1 UI/polling scope plus independently verified review-only School retry policy; no existing backend, migration, data or worker changes.')
@@ -55,7 +55,7 @@ exact('scripts/verify-batch1-browser.cjs',[
  ("const ep=await ec.newPage();await f.ready(ep,base);","const ep=await ec.newPage();await ep.clock.setFixedTime(new Date('2026-10-18T12:00:00Z'));await f.ready(ep,base);")
 ])
 exact('scripts/verify-batch2-browser.cjs',[
- ('}finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});',"}finally{await browser.close()}})().then(()=>require('node:child_process').execFileSync(process.execPath,['scripts/verify-public-sermon-browser.cjs',base],{stdio:'inherit'})).then(()=>require('node:child_process').execFileSync(process.execPath,['scripts/verify-public-sermon-admin-browser.cjs',base],{stdio:'inherit'})).then(()=>require('node:child_process').execFileSync(process.execPath,['scripts/verify-magazine-browser.cjs',base],{stdio:'inherit'})).catch(e=>{console.error(e);process.exitCode=1});"),
+ ('}finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});',"}finally{await browser.close()}})().then(()=>require('node:child_process').execFileSync(process.execPath,['scripts/verify-public-sermon-browser.cjs',base],{stdio:'inherit'})).then(()=>require('node:child_process').execFileSync(process.execPath,['scripts/verify-public-sermon-admin-browser.cjs',base],{stdio:'inherit'})).then(()=>require('node:child_process').execFileSync(process.execPath,['scripts/verify-magazine-browser.cjs',base],{stdio:'inherit'})).then(()=>require('node:child_process').execFileSync(process.execPath,['scripts/verify-magazine-admin-browser.cjs',base],{stdio:'inherit'})).catch(e=>{console.error(e);process.exitCode=1});"),
  ("p=await ctx.newPage();await f.ready(p,base);","p=await ctx.newPage();await p.clock.setFixedTime(new Date('2026-10-18T12:00:00Z'));await f.ready(p,base);")
 ])
 for path in DATE_FIXTURES:subprocess.run(['node','--check',path],check=True)
@@ -111,11 +111,17 @@ public_sermon_review_hashes={
 }
 for p,digest in public_sermon_review_hashes.items():assert hashlib.sha256(Path(p).read_bytes()).hexdigest()==digest,p
 subprocess.run(['node','scripts/verify-public-sermon-review.cjs'],check=True)
+assert MAGAZINE_REVIEW=={'supabase/review/magazine-public-v582/catalog-contract.sql', 'supabase/review/magazine-public-v582/verify-asset.mjs'}
+magazine_review_hashes={'supabase/review/magazine-public-v582/catalog-contract.sql': 'a5c86a7f0ce111eb6620dce0f2103321cf54e7365b2d7dee07ac361016620d8e', 'supabase/review/magazine-public-v582/verify-asset.mjs': '3318d40bcae15f19bdfa9552e32d7d8ccefe098ad33e2c5130033da62802c860', 'scripts/verify-magazine-review.cjs': '18d0309757389780157d95d52241b440555327fbadfa999f89988ab99aa369a6'}
+for p,digest in magazine_review_hashes.items():assert hashlib.sha256(Path(p).read_bytes()).hexdigest()==digest,p
+subprocess.run(['node','scripts/verify-magazine-review.cjs'],check=True)
+
 
 # Public UI scope and independent browser regression are pinned; legacy guards still run.
 public_sermon_ui_hashes={
+ 'scripts/verify-magazine-admin-browser.cjs':'b2bf246839afff1f706f65ef1eab7b4f9a870721ba055f996426576fbae6b604',
  'scripts/verify-magazine-browser.cjs':'3d7c143c5cec40463417cd48e8c9677207696e39531c9bf3e299fac833dcde1d',
- 'js/nh7-admin-sermon-integrity-v421.js':'baa054cbb9f55cf310b1d6279f75a48df4da485ca81dafcfc8a71f40f6240269',
+ 'js/nh7-admin-sermon-integrity-v421.js':'293871107a4ea2862a552c6aed70cd20b3be69b37a36d360560ed9f4cfd9bbfe',
  'js/nh7-admin-storage-orphan-guard-v510.js':'417ce44d07bc4d76c7b677c3f9139d6ec5970f6f4ebb0a8984968ddfc1c35039',
  'scripts/verify-public-sermon-admin-browser.cjs':'8a12f26ffa8260a4caf96ee05e5c9865e5b6b699fcb8ddbcab8ad075623a7b95',
  'js/app.js':'1a5798aac532b291e015e095f86e51340c94f4fff1493c3a3c2665e7467399c6',
