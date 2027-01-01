@@ -43,8 +43,49 @@ const host='https://omideno7church.com',langMonth=/^\/assets\/magazines\/(202[67
  }
  await p.selectOption('#langSelect','hr');await p.waitForSelector('[data-magazine-language582=hr]');await p.waitForSelector('[data-magazine-frame582] iframe');
  assert.equal(await reader.locator('iframe').getAttribute('src'),host+'/assets/magazines/2027-01/hr/magazine.pdf');
- await p.evaluate(()=>NH7_NAVIGATE('magazines',{issue:'https://example.com/evil.pdf'}));assert.equal(await list.locator('[data-magazine-issue582]').count(),2);assert.equal(await reader.count(),0);
- assert.ok(!api.calls.some(r=>/magazine|library.*access/.test(r.name)),'Magazine path never requests credentials or private library access');
- console.log('PASS actual guest magazine catalog/reader, 6 exact locale issues, 3 widths, no prefetch or private requests, exact URL allowlist, checksum reject'+(dir?', original verified save/offline/reopen/removal':' (synthetic invalid PDF; real PDF offline test is separate)'));
+ await p.evaluate(()=>NH7_NAVIGATE('magazines',{issue:'https://example.com/evil.pdf'}));await list.waitFor();assert.equal(await list.locator('[data-magazine-issue582]').count(),2);assert.equal(await reader.count(),0);
+ assert.ok(!api.calls.some(r=>/library.*access/.test(r.name)||(/magazine/.test(r.name)&&r.uid)),'Magazine path never requests credentials or private library access');
+ // Active contract is authoritative, even if a previous release showed bundled starter entries.
+ const hash='a'.repeat(64),cover='b'.repeat(64),months=Array.from({length:12},(_,i)=>'2028-'+String(12-i).padStart(2,'0'));
+ const dynamic=(month,language)=>({month,language,title:'Dynamic '+language+' '+month,sha:hash,bytes:1024,pages:15,cover_sha:cover,legacy:false});
+ let response='active',requests=[];
+ api.state.publicMagazines=async(body,headers)=>{
+  assert.equal(headers.authorization,undefined);assert.equal(headers.cookie,undefined);assert.equal(body.p_limit,12);requests.push(body);
+  const l=body.p_language;let items=body.p_month?[dynamic(body.p_month,l)]:body.p_before_month?[dynamic('2027-12',l)]:months.map(m=>dynamic(m,l)),next_month=body.p_month||body.p_before_month?null:months.at(-1);
+  if(response==='missing')return {status:404,json:{code:'PGRST202',message:'Could not find function nh7_public_magazines_v582 in schema cache'}};
+  if(response==='denied')return {status:403,json:{code:'denied'}};
+  if(response==='empty'){items=[];next_month=null}
+  if(response==='legacy'||response==='legacy-valid'){const r=rows.find(r=>r.language===l);items=[{...r,cover_sha:response==='legacy'?cover:r.cover_sha}];next_month=null}
+  if(response==='unordered')items.reverse();
+  if(response==='cursor')next_month='2026-01';
+  if(response==='invalid'){items=[{...dynamic('2028-12',l),language:l==='fa'?'hr':'fa'}];next_month=null}
+  if(response==='malicious'){items=[{...dynamic('2028-12',l),url:'https://example.com/evil.pdf'}];next_month=null}
+  return {json:{contract:582,language:l,items,next_month}};
+ };
+ await c.route(host+'/assets/magazines/**',async route=>{
+  const u=new URL(route.request().url());if(!u.pathname.includes('/'+hash+'/'))return route.fallback();
+  assert.ok(/^\/assets\/magazines\/20\d{2}-\d{2}\/(fa|en|hr)\//.test(u.pathname),u.href);
+  assert.ok(u.pathname.endsWith('/magazine.pdf')||u.pathname.endsWith('/cover-'+cover+'.webp'));
+  assert.equal(route.request().headers().authorization,undefined);
+  return route.fulfill({body:'synthetic',contentType:u.pathname.endsWith('.pdf')?'application/pdf':'image/webp'});
+ });
+ await p.evaluate(()=>NH7_NAVIGATE('magazines'));await p.waitForSelector('[data-magazine-issue582="2028-12"]');
+ assert.equal(await list.locator('[data-magazine-issue582]').count(),12);
+ assert.ok((await list.locator('img').first().getAttribute('src')).endsWith('/'+hash+'/cover-'+cover+'.webp'));
+ assert.equal(await list.locator('[data-magazine-issue582="2027-01"]').count(),0);
+ await list.locator('button[data-params*="before"]').click();await p.waitForSelector('[data-magazine-issue582="2027-12"]');
+ assert.equal(requests.at(-1).p_before_month,'2028-01');assert.equal(await list.locator('[data-magazine-issue582]').count(),1);
+ await list.locator('[data-magazine-issue582] button').click();await reader.waitFor();await p.waitForSelector('[data-magazine-frame582] iframe');
+ assert.equal(requests.at(-1).p_month,'2027-12');assert.ok((await reader.locator('iframe').getAttribute('src')).endsWith('/'+hash+'/magazine.pdf'));
+ assert.equal(await reader.locator('[data-magazine-save582]').isVisible(),false,'Dynamic offline not yet available');
+ await p.selectOption('#langSelect','fa');await p.waitForSelector('[data-magazine-language582=fa]');await p.waitForSelector('[data-magazine-frame582] iframe');assert.equal(requests.at(-1).p_language,'fa');
+ response='legacy-valid';await p.evaluate(()=>NH7_NAVIGATE('magazines'));await p.waitForSelector('[data-magazine-issue582="2027-01"]');assert.equal(await list.locator('img').first().getAttribute('src'),host+'/assets/magazines/2027-01/fa/cover.webp');
+ for(const bad of ['invalid','malicious','legacy','unordered','cursor','denied','missing']){
+  response=bad;await p.evaluate(()=>NH7_NAVIGATE('magazines'));await p.waitForSelector('[data-magazine-unavailable582]');assert.equal(await list.count(),0);
+ }
+ response='empty';await p.evaluate(()=>NH7_NAVIGATE('magazines'));await list.waitFor();assert.equal(await list.locator('[data-magazine-issue582]').count(),0);
+ response='missing';await p.reload();await f.ready(p,base);await p.evaluate(()=>NH7_NAVIGATE('magazines'));await p.waitForSelector('[data-magazine-unavailable582]');assert.equal(await list.count(),0,'Active flag survives reload');
+ assert.ok(requests.length>=9);
+ console.log('PASS actual guest magazine catalog/reader, 6 exact locale issues, 3 widths, dynamic pagination/exact month, authoritative empty/reload, invalid locale/legacy/path/cursor/order rejection, no prefetch or private requests, checksum reject'+(dir?', original verified save/offline/reopen/removal':' (synthetic invalid PDF; real PDF offline test is separate)'));
  await c.close();
 }finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});

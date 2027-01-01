@@ -196,6 +196,37 @@ async function renderPublicSermons({params={},language:l,view,check,navigate}){
  more.onclick=async()=>{if(!page.next||!live())return;more.disabled=true;try{const next=await publicCatalog(l,params,page.next);if(live()&&next)update(next,true)}catch(e){if(live())status.textContent=publicText(l,'بارگذاری ادامه فهرست انجام نشد.','Could not load more recordings.','Dodatne snimke nisu učitane.')}finally{if(more.isConnected)more.disabled=false}};
  body.append(status,list,more);root.append(hero,controls,categories,body);view.replaceChildren(root);update(page);if(params.open&&items.length===1){const play=list.querySelector('[data-sermon-play]');if(play)play.focus({preventScroll:true})}return true;
 }
+// Magazine metadata only. The public RPC never inherits an account token.
+const MAGAZINE_ENDPOINT='nh7_public_magazines_v582',MAGAZINE_STATE='nh7_public_magazine_contract_v582';
+const magazineMonth=/^(20[2-9][0-9]|2100)-(0[1-9]|1[0-2])$/,magazineHash=/^[0-9a-f]{64}$/;
+let magazineCapability='unknown';try{magazineCapability=localStorage.getItem(MAGAZINE_STATE)||'unknown'}catch(_){}
+const magazineFlights=new Map();
+function magazineCapabilitySet(value){magazineCapability=value;try{localStorage.setItem(MAGAZINE_STATE,value)}catch(_){}}
+function magazinePage(l,d,before,month){
+ const exact=(obj,keys)=>obj&&typeof obj==='object'&&!Array.isArray(obj)&&Object.keys(obj).sort().join(',')===keys.split(',').sort().join(',');
+ if(!exact(d,'contract,language,items,next_month')||d.contract!==582||d.language!==l||!Array.isArray(d.items)||d.items.length>12)throw Error('invalid_magazine_catalog');
+ let previous=before;
+ for(const x of d.items){
+  if(!exact(x,'month,language,title,sha,bytes,pages,cover_sha,legacy')||x.language!==l||typeof x.month!=='string'||!magazineMonth.test(x.month)||(previous&&x.month>=previous)||(month&&x.month!==month)||typeof x.title!=='string'||!x.title.trim()||[...x.title.trim()].length>160||/[\u0000-\u001f\u007f]/.test(x.title)||typeof x.sha!=='string'||!magazineHash.test(x.sha)||typeof x.cover_sha!=='string'||!magazineHash.test(x.cover_sha)||!Number.isInteger(x.bytes)||x.bytes<10||x.bytes>20971520||!Number.isInteger(x.pages)||x.pages<1||x.pages>300||typeof x.legacy!=='boolean')throw Error('invalid_magazine_row');
+  previous=x.month;
+ }
+ if(d.next_month!==null&&(month||d.items.length!==12||d.next_month!==previous))throw Error('invalid_magazine_cursor');
+ return {items:d.items,next:d.next_month};
+}
+async function magazineCatalog(l,{before=null,month=null}={}){
+ if(!publicLangs.has(l)||(before!==null&&(typeof before!=='string'||!magazineMonth.test(before)))||(month!==null&&(typeof month!=='string'||!magazineMonth.test(month)||before!==null)))throw Error('invalid_magazine_filter');
+ try{if(localStorage.getItem(MAGAZINE_STATE)==='active')magazineCapability='active'}catch(_){}
+ if(navigator.onLine===false){if(magazineCapability==='absent')return null;throw Error('offline_magazine_catalog')}
+ const body={p_language:l,p_limit:12,p_before_month:before,p_month:month},key=JSON.stringify(body);
+ if(magazineFlights.has(key))return magazineFlights.get(key);
+ const promise=(async()=>{const {r,data}=await publicPost('/rest/v1/rpc/'+MAGAZINE_ENDPOINT,body);
+  try{if(localStorage.getItem(MAGAZINE_STATE)==='active')magazineCapability='active'}catch(_){}
+  if(!r.ok){if(magazineCapability!=='active'&&r.status===404&&data?.code==='PGRST202'&&typeof data.message==='string'&&data.message.includes(MAGAZINE_ENDPOINT)){magazineCapabilitySet('absent');return null}throw Error('magazine_catalog_unavailable')}
+  // A responding endpoint is authoritative; malformed or empty must not resurrect starter rows.
+  magazineCapabilitySet('active');return magazinePage(l,data,before,month)
+ })();magazineFlights.set(key,promise);try{return await promise}finally{magazineFlights.delete(key)}
+}
+window.NH7PublicMagazinesV582=Object.freeze({catalog:magazineCatalog});
 window.NH7PublicSermonsV581=Object.freeze({render:renderPublicSermons,catalog:publicCatalog,sign:publicSign,isItem:publicItem,active:()=>publicAvailable,legacyUnavailable:()=>!publicAvailable&&Date.now()<missingUntil,snapshot:publicSearchSnapshot});
 
 checkStatus(false).catch(()=>{});

@@ -14,6 +14,7 @@ await ctx.route('**/*',async route=>{const req=route.request(),u=new URL(req.url
 // Old backend fixtures explicitly advertise the new public contract as absent.
 if(name==='nh7_public_sermon_catalog_v581')return route.fulfill(state.publicSermons?await state.publicSermons(body,req.headers()):{status:404,json:{code:'PGRST202',message:'Could not find function nh7_public_sermon_catalog_v581 in schema cache'}});
 if(name==='nh7-public-sermon-sign-v581')return route.fulfill(state.publicSermonSign?await state.publicSermonSign(body,req.headers()):{status:404,json:{code:'not_found'}});
+if(name==='nh7_public_magazines_v582')return route.fulfill(state.publicMagazines?await state.publicMagazines(body,req.headers()):{status:404,json:{code:'PGRST202',message:'Could not find function nh7_public_magazines_v582 in schema cache'}});
 if(u.pathname.includes('/auth/'))data=session(uid||A);
 else if(name==='nh7_my_student_identity_v127')data={student:{user_id:uid,student_code:uid===A?'NH7-A':'NH7-B'}};
 else if(name==='nh7_library_catalog_v396')data={...state.catalog,items:state.catalog.items.filter(x=>x.is_published!==false&&x.is_active!==false&&(x.audience==='public'||uid===A&&state.grant))};
