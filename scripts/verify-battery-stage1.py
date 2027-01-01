@@ -1,7 +1,7 @@
 """Independent, exact current Stage 1 scope + behavior; no bypass of historical guards."""
 from pathlib import Path
-import subprocess
-from battery_stage1_accepted_source import BASE,RUNTIME,READER,EXISTING,NEW,DATE_FIXTURES,RETRY_REVIEW,before_battery,battery_paths
+import subprocess,hashlib
+from battery_stage1_accepted_source import BASE,RUNTIME,READER,EXISTING,NEW,DATE_FIXTURES,RETRY_REVIEW,LIBRARY_ACL,before_battery,battery_paths
 paths=set(subprocess.check_output(['git','diff','--name-only',BASE]).decode().splitlines())|set(subprocess.check_output(['git','ls-files','--others','--exclude-standard']).decode().splitlines())
 assert paths==battery_paths(),paths^battery_paths()
 def exact(p,pairs):
@@ -20,14 +20,14 @@ exact(RUNTIME,[
  ("setInterval(patch,1800);setTimeout(patch,120);", "if(window.NH7PerformanceWave1?.visibleLoop)window.NH7PerformanceWave1.visibleLoop(patch,1800);else setInterval(patch,1800);setTimeout(patch,120);")
 ])
 # The frozen Batch4 guard is retained; only the scope projection and new independent test are added.
-p='scripts/batch4_accepted_source.py';s=before_battery(p).decode().replace('from functools import lru_cache','from functools import lru_cache\nif __package__:\n from .battery_stage1_accepted_source import prior_battery_bytes,battery_paths,RETRY_REVIEW\nelse:\n from battery_stage1_accepted_source import prior_battery_bytes,battery_paths,RETRY_REVIEW').replace('Path(p).read_bytes()','prior_battery_bytes(p)').replace("return set(verify4()['approved_paths'])","return set(verify4()['approved_paths'])|battery_paths()").replace("p.startswith(('js/','css/','supabase/'))}","p.startswith(('js/','css/','supabase/'))}|{RETRY_REVIEW}");assert Path(p).read_text()==s
+p='scripts/batch4_accepted_source.py';s=before_battery(p).decode().replace('from functools import lru_cache','from functools import lru_cache\nif __package__:\n from .battery_stage1_accepted_source import prior_battery_bytes,battery_paths,RETRY_REVIEW,LIBRARY_ACL\nelse:\n from battery_stage1_accepted_source import prior_battery_bytes,battery_paths,RETRY_REVIEW,LIBRARY_ACL').replace('Path(p).read_bytes()','prior_battery_bytes(p)').replace("return set(verify4()['approved_paths'])","return set(verify4()['approved_paths'])|battery_paths()").replace("p.startswith(('js/','css/','supabase/'))}","p.startswith(('js/','css/','supabase/'))}|{RETRY_REVIEW,LIBRARY_ACL}");assert Path(p).read_text()==s
 exact('scripts/verify-batch4-safety.py',[
  ('m=verify4();changed=',"from battery_stage1_accepted_source import battery_paths\nsubprocess.run(['python3','scripts/verify-battery-stage1.py'],check=True)\nm=verify4();changed="),
  ("assert changed==set(m['approved_paths']),changed^set(m['approved_paths'])","changed-=battery_paths()-set(m['approved_paths'])\nassert changed==set(m['approved_paths']),changed^set(m['approved_paths'])")
 ])
 assert DATE_FIXTURES=={'scripts/verify-batch1-browser.cjs','scripts/verify-batch2-browser.cjs','scripts/fixtures/wave6-user.cjs','scripts/verify-batch3b-browser.cjs','scripts/verify-performance-wave1-browser.cjs','scripts/verify-local-first-wave2-browser.cjs','scripts/verify-sermon-note-direction.cjs','scripts/verify-user-writing-direction.cjs','scripts/verify-profile-search-inbox-qa.cjs','scripts/fixtures/wave3-admin.cjs'}
-assert EXISTING==DATE_FIXTURES|{RUNTIME,READER,'docs/RELEASE_ROADMAP_2026_2027_FA.md','scripts/batch4_accepted_source.py','scripts/verify-batch4-safety.py'}
-assert NEW=={'scripts/battery_stage1_accepted_source.py','scripts/verify-battery-stage1.cjs','scripts/verify-battery-stage1.py','scripts/verify-battery-reader.cjs','scripts/build-school-retry-policy.py','scripts/verify-school-retry-policy.cjs','supabase/review/school-progression-v580/retry-policy.sql'}
+assert EXISTING==DATE_FIXTURES|{RUNTIME,READER,'scripts/verify-wave66-postgres.cjs','docs/RELEASE_ROADMAP_2026_2027_FA.md','scripts/batch4_accepted_source.py','scripts/verify-batch4-safety.py'}
+assert NEW=={'scripts/battery_stage1_accepted_source.py','scripts/verify-battery-stage1.cjs','scripts/verify-battery-stage1.py','scripts/verify-battery-reader.cjs','scripts/build-school-retry-policy.py','scripts/verify-school-retry-policy.cjs','supabase/review/school-progression-v580/retry-policy.sql',LIBRARY_ACL}
 # Second narrow performance delta: retain all authority, openBook and server checks.
 exact(READER,[
  ('  catalogBusy=true;\n  try{','  catalogBusy=true;lastCatalog=Date.now();\n  try{'),
@@ -39,7 +39,7 @@ subprocess.run(['node','scripts/verify-battery-reader.cjs'],check=True)
 subprocess.run(['node','--check',RUNTIME],check=True)
 subprocess.run(['node','scripts/verify-battery-stage1.cjs'],check=True)
 assert RETRY_REVIEW=='supabase/review/school-progression-v580/retry-policy.sql'
-assert {x for x in paths if x.startswith('supabase/')}=={RETRY_REVIEW}
+assert {x for x in paths if x.startswith('supabase/')}=={RETRY_REVIEW,LIBRARY_ACL}
 subprocess.run(['python3','scripts/build-school-retry-policy.py','--check'],check=True)
 subprocess.run(['node','scripts/verify-school-retry-policy.cjs'],check=True)
 print('PASS exact Stage 1 UI/polling scope plus independently verified review-only School retry policy; no existing backend, migration, data or worker changes.')
@@ -68,3 +68,11 @@ exact('scripts/verify-sermon-note-direction.cjs',[("          localStorage.setIt
 exact('scripts/verify-user-writing-direction.cjs',[("await context.addInitScript(() => localStorage.setItem('nh7_lang', 'fa'));", "await context.addInitScript(() => {const d=new Date(),date=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');for(const owner of ['guest'])localStorage.setItem('nh7_feast_seen_v464:'+encodeURIComponent(owner)+':'+date,'1');localStorage.setItem('nh7_lang', 'fa')});")])
 exact('scripts/verify-profile-search-inbox-qa.cjs',[('return ctx.pages()[0]||await ctx.newPage();', "await ctx.addInitScript(()=>{const d=new Date(),date=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');for(const owner of ['guest','qa-uid'])localStorage.setItem('nh7_feast_seen_v464:'+encodeURIComponent(owner)+':'+date,'1');});return ctx.pages()[0]||await ctx.newPage();")])
 exact('scripts/fixtures/wave3-admin.cjs',[("if(panel){localStorage.setItem('nh7_admin_token',session.access_token);", "if(!panel){const d=new Date(),date=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');for(const owner of [session.user.id,'guest','22345678-1234-4234-8234-123456789abc','32345678-1234-4234-8234-123456789abc'])localStorage.setItem('nh7_feast_seen_v464:'+encodeURIComponent(owner)+':'+date,'1');}if(panel){localStorage.setItem('nh7_admin_token',session.access_token);")])
+
+# Jan 1 narrow Library ACL: preserve the entire original fixture; independent guarded SQL.
+p='scripts/verify-wave66-postgres.cjs';src=Path(p).read_text();start=src.index('// BEGIN Jan 1 ACL regression:');end=src.index('// END Jan 1 ACL regression.')+len('// END Jan 1 ACL regression.\n')
+assert src[:start]+src[end:]==before_battery(p).decode()
+assert hashlib.sha256(src[start:end].encode()).hexdigest()=='84ef2b299bc3d4d92792151c419d0d5c3f4fa413f8aaf5c400dc8d682edc5ed1'
+assert LIBRARY_ACL=='supabase/review/wave6_6-live-security/library-readonly-acl.sql'
+assert hashlib.sha256(Path(LIBRARY_ACL).read_bytes()).hexdigest()=='b7006fe4e8e1a2a8620d8ad78e293ac1487bee52f4dbd51fe4c9709f301d9011'
+subprocess.run(['node','scripts/verify-wave66-postgres.cjs'],check=True)

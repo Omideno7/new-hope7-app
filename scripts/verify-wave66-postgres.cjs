@@ -51,6 +51,29 @@ await q("update nh7_library_items set is_published=true where id=$1",[uuid(22)])
 // Exact constant masking and SQL three-valued reader_available for Admin's null-mode row.
 await q("select set_config('request.jwt.claim.sub',$1,false)",[uuid(5)]);await db.exec('set role authenticated');assert.equal((await q('select reader_available from nh7_library_items_v224 where id=$1',[uuid(21)])).rows[0].reader_available,null);await db.exec('reset role');
 await db.exec(template('rollback.sql'));for(const v of contract)assert.equal((await q('select md5(pg_get_viewdef($1::regclass,true)) h',[v.name])).rows[0].h,v.before_md5,'Rollback restores exact original definition fingerprint');assert.deepEqual((await q("select relacl::text acl from pg_class where oid='nh7_library_items_v224'::regclass")).rows[0].acl,aclBefore.find(r=>r.name==='nh7_library_items_v224').acl);assert.equal((await q("select to_regprocedure('public.nh7_library_items_compat_wave66()') fn")).rows[0].fn,null);
+// BEGIN Jan 1 ACL regression: live metadata reproduced with synthetic existing views only.
+// This narrower immediate mitigation is independent of the four-view adapter proposal.
+const aclViews=['nh7_library_items_v224','nh7_library_collections_public_v322'];
+for(const v of contract)await db.exec(`revoke select on ${v.name} from anon;`);
+for(const v of aclViews)await db.exec(`grant insert,update,delete,maintain on ${v} to authenticated,service_role;`);
+const snapshot=async()=> (await q("select oid::regclass::text name,relacl::text acl,md5(pg_get_viewdef(oid,true)) def from pg_class where oid=any($1::regclass[]) order by oid::regclass::text",[contract.map(v=>v.name)])).rows;
+const beforeACL=await snapshot(),aclSQL=template('library-readonly-acl.sql');
+async function allowedReads(){const rows=[];for(const uid of [uuid(1),uuid(2),uuid(3),uuid(4),uuid(5)]){await q("select set_config('request.jwt.claim.sub',$1,false)",[uid]);await db.exec('set role authenticated');for(const v of contract)rows.push((await q('select * from '+v.name+' order by id')).rows);await db.exec('reset role')}return rows}
+const allowedBefore=await allowedReads(),contentsBefore=(await q('select * from nh7_library_items order by id')).rows;
+// Full review file is deliberately inert. Unknown ACL drift also fails closed.
+await assert.rejects(db.exec(fs.readFileSync(root+'library-readonly-acl.sql','utf8')),/NH7_LIBRARY_ACL_REVIEW_ONLY/);await db.exec('ROLLBACK;');
+await db.exec('revoke maintain on nh7_library_items_v224 from authenticated;');await assert.rejects(db.exec('BEGIN;'+aclSQL+'COMMIT;'),/NH7_LIBRARY_ACL_GRANT_DRIFT/);await db.exec('ROLLBACK;grant maintain on nh7_library_items_v224 to authenticated;');
+await db.exec('BEGIN;'+aclSQL+'COMMIT;');
+assert.deepEqual(await allowedReads(),allowedBefore,'Legitimate role-filtered Library reads remain byte equal');
+const afterACL=await snapshot();for(const r of beforeACL){const a=afterACL.find(x=>x.name===r.name);assert.equal(a.def,r.def);if(!aclViews.includes(r.name))assert.equal(a.acl,r.acl);else{assert.equal(a.acl,r.acl.replace('authenticated=arwdm/','authenticated=r/'));assert(a.acl.includes('service_role=arwdm/'))}}
+for(const uid of ['',uuid(1),uuid(2),uuid(3),uuid(5)]){await q("select set_config('request.jwt.claim.sub',$1,false)",[uid]);await db.exec('set role '+(uid?'authenticated':'anon'));for(const command of ["insert into nh7_library_items_v224(id,title_en) values('00000000-0000-4000-8000-000000000099','Synthetic denied')","update nh7_library_items_v224 set title_en='Synthetic denied'","delete from nh7_library_items_v224"])await assert.rejects(q(command),/permission denied/);await db.exec('reset role')}
+assert.deepEqual((await q('select * from nh7_library_items order by id')).rows,contentsBefore,'No catalog rows changed');
+// Only the fixture demonstrates the exact reverse ACL delta; no live rollback execution.
+for(const v of aclViews)await db.exec(`grant insert,update,delete,maintain on ${v} to authenticated;`);
+assert.deepEqual(await snapshot(),beforeACL,'Exact grant rollback restores original metadata');
+await db.exec('BEGIN;'+aclSQL+'COMMIT;');
+console.log('PASS Jan1 Library ACL: direct INSERT/UPDATE/DELETE denied for anonymous, unapproved, approved, entitled and admin client roles; byte-equal allowed reads, no data change, unchanged owner/service role and view definitions; unknown ACL fails closed and narrow rollback verified.');
+// END Jan 1 ACL regression.
 // Real PostgreSQL trigger semantics after direct client EXECUTE revocation. Synthetic only, not a live revoke proposal.
 await db.exec(`create table private.fixture_audit(n integer);create table public.fixture_rows(n integer);grant insert on fixture_rows to authenticated;
 create function public.fixture_trigger() returns trigger language plpgsql security definer set search_path='' as $$begin insert into private.fixture_audit values(new.n);return new;end;$$;
