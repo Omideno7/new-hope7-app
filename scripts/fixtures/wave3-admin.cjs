@@ -31,5 +31,5 @@ async function intercept(ctx,base,options={}){
  await route.fulfill({status,json:data});
  });return calls;
 }
-async function seed(ctx,role='owner',panel=true){await ctx.addInitScript(({session,panel})=>{localStorage.setItem('nh7_lang','en');localStorage.setItem('nh7_admin_lang','en');localStorage.setItem('nh7_user_session_v170',JSON.stringify(session));if(panel){localStorage.setItem('nh7_admin_token',session.access_token);localStorage.setItem('nh7_admin_refresh_token',session.refresh_token)}},{session:session(role),panel});}
+async function seed(ctx,role='owner',panel=true){await ctx.addInitScript(({session,panel})=>{localStorage.setItem('nh7_lang','en');localStorage.setItem('nh7_admin_lang','en');localStorage.setItem('nh7_user_session_v170',JSON.stringify(session));if(!panel){const d=new Date(),date=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');for(const owner of [session.user.id,'guest','22345678-1234-4234-8234-123456789abc','32345678-1234-4234-8234-123456789abc'])localStorage.setItem('nh7_feast_seen_v464:'+encodeURIComponent(owner)+':'+date,'1');}if(panel){localStorage.setItem('nh7_admin_token',session.access_token);localStorage.setItem('nh7_admin_refresh_token',session.refresh_token)}},{session:session(role),panel});}
 module.exports={intercept,seed,session,users,id};

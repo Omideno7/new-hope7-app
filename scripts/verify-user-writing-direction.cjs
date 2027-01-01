@@ -18,7 +18,7 @@ const cases = [
   try {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
     await context.route('**/*', route => route.request().url().startsWith(base + '/') ? route.continue() : route.fulfill({ status: 204, body: '' }));
-    await context.addInitScript(() => localStorage.setItem('nh7_lang', 'fa'));
+    await context.addInitScript(() => {const d=new Date(),date=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');for(const owner of ['guest'])localStorage.setItem('nh7_feast_seen_v464:'+encodeURIComponent(owner)+':'+date,'1');localStorage.setItem('nh7_lang', 'fa')});
     const page = await context.newPage();
     await page.goto(base + '/', { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => window.NH7_USER_WRITING_DIRECTION_V571?.version === '5.7.1');

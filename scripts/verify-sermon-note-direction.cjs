@@ -20,6 +20,8 @@ const cases = [
       try {
         await context.route('**/*', route => route.request().url().startsWith(base + '/') ? route.continue() : route.fulfill({ json: [] }));
         await context.addInitScript(({ key, oldNote }) => {
+          // Unrelated note fixture: today's optional feast has already been acknowledged.
+          const d=new Date(),date=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');for(const owner of ['guest'])localStorage.setItem('nh7_feast_seen_v464:'+encodeURIComponent(owner)+':'+date,'1');
           localStorage.setItem('nh7_lang', 'fa');
           localStorage.setItem(key, oldNote);
         }, { key, oldNote });
