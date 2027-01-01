@@ -1,0 +1,35 @@
+/* Exact current UI modules with synthetic backend; screenshot is browser QA, not device acceptance. */
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),{execFileSync}=require('node:child_process');
+module.exports=async function(browser){
+ const out=process.env.NH7_SCHOOL_UI_OUT||(process.env.GITHUB_ACTIONS==='true'&&process.env.RUNNER_TEMP?path.join(process.env.RUNNER_TEMP,'wave8','school-ui'):null);
+ if(out)fs.mkdirSync(out,{recursive:true});
+ for(const language of ['fa','en','hr'])for(const kind of ['lesson','class']){
+  const width=kind==='lesson'?390:820,height=kind==='lesson'?844:1180,p=await browser.newPage({viewport:{width,height},reducedMotion:'reduce'});
+  try{
+   await p.route('**/*',async r=>{if(r.request().url().includes('/rest/v1/rpc/'))return r.fulfill({json:await p.evaluate(()=>session())});return r.fulfill({body:'<!doctype html><html><head></head><body></body></html>',contentType:'text/html'})});await p.goto('http://127.0.0.1:8878/');
+   await p.evaluate(({language,kind})=>{localStorage.setItem('nh7_lang',language);document.documentElement.lang=language;document.documentElement.dir=language==='fa'?'rtl':'ltr';window.failures=0;window.cycle=0;window.submissions=[];window.restarts=0;window.key=kind==='class'?'class_exam:class_01':'class_01_new_creation';history.replaceState({route:'school',params:{}},'');
+    const strings={fa:['مدرسه بنیادی','درس اول'],en:['Foundation School','Lesson one'],hr:['Temeljna škola','Prva lekcija']}[language];
+    window.render=()=>{document.body.innerHTML=`<div id="appShell" class="app-shell"><header class="topbar"><strong>${strings[0]}</strong></header><nav><button class="nav-item active" data-route="school">${strings[0]}</button></nav><main class="view" id="view">${kind==='class'?`<div class="school-course-group"><button class="list-btn" data-go="school" data-params='{"lesson":"class_01_new_creation"}'>${strings[1]}</button></div>`:`<section class="card"><h2>${strings[1]}</h2><input type="radio" name="exam_q_0" value="1" checked><button class="primary-btn" id="submitSchoolExam">${strings[1]}</button><div id="courseExamResult"></div></section>`}</main></div>`;document.querySelector('.nav-item').onclick=render};render();
+    window.budget=()=>({contract:580,cycle,remaining_attempts:3,assessment_restart_required:failures>=3,assessment_attempts:{[key]:{failed:failures,passed:false,remaining_attempts:3-failures}},admin_override:false});
+    window.session=()=>({ready:failures<3,school_cycle:cycle,budget:budget(),exam:{id:kind+'-fixture',exam_scope:kind,lesson_code:key,course_code:'foundation_school',_nh7_secure_server_scoring:true,questions:[{_nh7_qid:1,question:{fa:'پرسش نمونه',en:'Sample question',hr:'Pokusno pitanje'},options:[{fa:'بله',en:'Yes',hr:'Da'},{fa:'خیر',en:'No',hr:'Ne'}]}]}});
+    window.NH7_COMMUNITY_CTX_V502={session:()=>({access_token:'synthetic',user:{id:'fixture-student'}}),navigate:()=>render(),cloudRpc:async(n,v)=>{if(n==='nh7_school_path_state_v351')return{cycle:budget(),classes:Array.from({length:7},(_,i)=>({class_key:'class_0'+(i+1),class_unlocked:i===0,ready:i===0&&failures<3,lessons_complete:true,assignments_approved:true})),final:{...budget(),ready:false}};if(n==='nh7_school_class_exam_session_v351')return session();if(n==='nh7_school_submit_v580'){submissions.push(v);failures++;return{ok:true,passed:false,submission_id:v.p_request,school_cycle:cycle,budget:budget()}}if(n==='nh7_school_restart_v580'){restarts++;cycle++;failures=0;return{ok:true,state:budget()}}throw Error('Unexpected '+n)}};
+   },{language,kind});await p.addStyleTag({content:fs.readFileSync('css/styles.css','utf8')});
+   for(const f of ['js/nh7-school-cycles-v580.js','js/nh7-school-path-v351.js','js/nh7-security-core-v340.js'])await p.addScriptTag({content:fs.readFileSync(f,'utf8')});
+   if(kind==='class')await p.locator('.nh7-class-exam-v351').first().click();else await p.evaluate(()=>fetch('http://127.0.0.1:8878/rest/v1/school_exams?lesson_code=eq.fixture'));
+   for(let n=1;n<=3;n++){
+    if(kind==='class')await p.locator('input[value="1"]').check();
+    await p.locator(kind==='class'?'#nh7ExamSubmitV351':'#submitSchoolExam').click();await p.waitForFunction(n=>failures===n,n);
+    const retry=p.locator(kind==='class'?'[data-school-retry580]':'[data-school-secure-retry580]');
+    if(n<3){await retry.waitFor();assert.equal(await p.locator('[data-school-restart-required580]').count(),0);assert.match(await p.locator('[data-school-budget580]').innerText(),new RegExp(String(3-n)));await retry.click();if(kind==='lesson'){await p.locator('#submitSchoolExam').waitFor();await p.evaluate(()=>fetch('http://127.0.0.1:8878/rest/v1/school_exams?lesson_code=eq.fixture'))}}
+    else{await p.locator('[data-school-restart-required580]').waitFor();assert.equal(await retry.count(),0,'Third failed assessment must not offer retry');assert.equal(await p.locator('[data-school-restart-required580]').count(),1)}
+   }
+   if(kind==='class'){await p.locator('#nh7ExamReturnV351').click();await p.locator('.nh7-school-path-v351 > [data-school-restart-required580]').waitFor();assert.equal(await p.locator('[data-school-restart-required580]').count(),1,'One prominent restart control on school dashboard');assert.equal(await p.locator('.nh7-class-exam-v351').count(),0);assert.equal(await p.locator('.nh7-final-v351 button').first().isDisabled(),true)}
+   const restart=p.locator('[data-school-restart-required580] button');assert.match(await restart.innerText(),language==='fa'?/شروع دوباره مدرسه/:language==='hr'?/Ponovno započni školu/:/Restart School/);
+   assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,'No overflow');if(out){await p.locator('[data-school-restart-required580]').screenshot({path:path.join(out,`${language}-${kind}-restart.png`),animations:'disabled'});if(language==='fa'){await p.evaluate(()=>scrollTo(0,0));await p.screenshot({path:path.join(out,`fa-${kind}-viewport.png`),animations:'disabled'})}}
+   p.once('dialog',d=>d.dismiss());await restart.click();assert.equal(await p.evaluate(()=>restarts),0);assert.equal(await p.evaluate(()=>failures),3);
+   p.once('dialog',d=>d.accept());await restart.click();await p.waitForFunction(()=>cycle===1&&failures===0);assert.equal(await p.evaluate(()=>restarts),1);assert.equal(await p.evaluate(()=>submissions.length),3);assert.equal(await p.evaluate(()=>NH7SchoolCyclesV580.state().cycle),1);
+  }finally{await p.close()}
+ }
+ if(out)fs.writeFileSync(path.join(out,'README.txt'),`Source head ${process.env.GITHUB_SHA||execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim()}. Six current UI captures with synthetic FA/EN/HR assessment results. Component/browser fixture with app base CSS, not actual native device or live data.\n`);
+ console.log('PASS assessment-limit restart: real lesson/class UI, FA/EN/HR, three failed attempts, no fourth retry, single dashboard CTA, cancel/confirm, active cycle reset, no extra submission; synthetic browser evidence.');
+};

@@ -103,6 +103,8 @@ async function secureSubmit(button){
   const questions=Array.isArray(exam.questions)?exam.questions:[];
   const prefix=button.id==='submitCourseExam'?'course_exam_q_':'exam_q_';
   const recovery=window.NH7SchoolCyclesV580?.state()?window.NH7SchoolCyclesV580.pending(Number(session.school_cycle??session.cycle??window.NH7SchoolCyclesV580.state().cycle),exam.id):null;
+  const knownBudget580=window.NH7SchoolCyclesV580?.state();
+  if(!recovery&&window.NH7SchoolCyclesV580?.assessmentBlocked(knownBudget580)){button.disabled=true;window.NH7SchoolCyclesV580.appendBudget(document.getElementById('courseExamResult')||button.parentElement,knownBudget580,()=>window.NH7_COMMUNITY_CTX_V502?.navigate?.('school',{enter:true}));return}
   if(recovery&&!confirm(say('ارسال قبلی هنوز تأیید نشده است. همان پاسخ‌های قبلی را بدون مصرف تلاش تکراری بررسی کنیم؟','The previous submission is unconfirmed. Recover its original answers without consuming a duplicate attempt?','Prethodna predaja nije potvrđena. Provjeriti izvorne odgovore bez dodatnog pokušaja?')))return;
   const answers=recovery?.answers||[];
   for(let i=0;!recovery&&i<questions.length;i++){
@@ -134,9 +136,10 @@ async function secureSubmit(button){
       alert(`${say('نمره شما','Your score','Vaš rezultat')}: ${finalScore}%\n\n${msg}`);
     }
     const finalSchool580=exam.exam_scope==='course'&&exam.course_code==='foundation_school'&&exam.lesson_code==='course:foundation_school';
-    if(out.budget&&box&&finalSchool580)window.NH7SchoolCyclesV580?.appendBudget(box,out.budget,()=>window.NH7_COMMUNITY_CTX_V502?.navigate?.('school',{enter:true}));
+    const assessmentBlocked580=!!cycles?.assessmentBlocked(out.budget);
+    if(out.budget&&((box&&finalSchool580)||assessmentBlocked580||(!passed&&out.budget.assessment_attempts?.[exam.lesson_code])))cycles?.appendBudget(box||button.parentElement,out.budget,()=>window.NH7_COMMUNITY_CTX_V502?.navigate?.('school',{enter:true}),finalSchool580?null:exam.lesson_code||null);
     button.textContent=passed?say('قبول شدید ✓','Passed ✓','Položeno ✓'):say('نتیجه ثبت شد ✓','Result saved ✓','Rezultat spremljen ✓');
-    if(!passed&&out.submission_id&&!finalSchool580){const retry=document.createElement('button');retry.type='button';retry.className='secondary-btn';retry.dataset.schoolSecureRetry580='';retry.textContent=say('تلاش دوباره','Retry exam','Pokušaj ponovno');retry.onclick=()=>{if(button.isConnected&&(!schoolOwner580?.uid||window.NH7SchoolCyclesV580.current(schoolOwner580,true)))window.NH7_COMMUNITY_CTX_V502?.navigate?.('school',retryParams580,true)};button.insertAdjacentElement('afterend',retry)}
+    if(!passed&&out.submission_id&&!finalSchool580&&!assessmentBlocked580){const retry=document.createElement('button');retry.type='button';retry.className='secondary-btn';retry.dataset.schoolSecureRetry580='';retry.textContent=say('تلاش دوباره','Retry exam','Pokušaj ponovno');retry.onclick=()=>{if(button.isConnected&&(!schoolOwner580?.uid||window.NH7SchoolCyclesV580.current(schoolOwner580,true)))window.NH7_COMMUNITY_CTX_V502?.navigate?.('school',retryParams580,true)};button.insertAdjacentElement('afterend',retry)}
 
   }catch(error){
     if(!button.isConnected||examState.current!==session)return;

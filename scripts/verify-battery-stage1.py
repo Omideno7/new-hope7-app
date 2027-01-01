@@ -1,7 +1,7 @@
 """Independent, exact current Stage 1 scope + behavior; no bypass of historical guards."""
 from pathlib import Path
 import subprocess,hashlib
-from battery_stage1_accepted_source import BASE,RUNTIME,READER,EXISTING,NEW,DATE_FIXTURES,RETRY_REVIEW,LIBRARY_ACL,before_battery,battery_paths
+from battery_stage1_accepted_source import BASE,RUNTIME,READER,EXISTING,NEW,DATE_FIXTURES,SCHOOL_UI,RETRY_REVIEW,LIBRARY_ACL,before_battery,battery_paths
 paths=set(subprocess.check_output(['git','diff','--name-only',BASE]).decode().splitlines())|set(subprocess.check_output(['git','ls-files','--others','--exclude-standard']).decode().splitlines())
 assert paths==battery_paths(),paths^battery_paths()
 def exact(p,pairs):
@@ -26,8 +26,8 @@ exact('scripts/verify-batch4-safety.py',[
  ("assert changed==set(m['approved_paths']),changed^set(m['approved_paths'])","changed-=battery_paths()-set(m['approved_paths'])\nassert changed==set(m['approved_paths']),changed^set(m['approved_paths'])")
 ])
 assert DATE_FIXTURES=={'scripts/verify-batch1-browser.cjs','scripts/verify-batch2-browser.cjs','scripts/fixtures/wave6-user.cjs','scripts/verify-batch3b-browser.cjs','scripts/verify-performance-wave1-browser.cjs','scripts/verify-local-first-wave2-browser.cjs','scripts/verify-sermon-note-direction.cjs','scripts/verify-user-writing-direction.cjs','scripts/verify-profile-search-inbox-qa.cjs','scripts/fixtures/wave3-admin.cjs'}
-assert EXISTING==DATE_FIXTURES|{RUNTIME,READER,'scripts/verify-wave66-postgres.cjs','docs/RELEASE_ROADMAP_2026_2027_FA.md','scripts/batch4_accepted_source.py','scripts/verify-batch4-safety.py'}
-assert NEW=={'scripts/battery_stage1_accepted_source.py','scripts/verify-battery-stage1.cjs','scripts/verify-battery-stage1.py','scripts/verify-battery-reader.cjs','scripts/build-school-retry-policy.py','scripts/verify-school-retry-policy.cjs','supabase/review/school-progression-v580/retry-policy.sql',LIBRARY_ACL}
+assert EXISTING==DATE_FIXTURES|SCHOOL_UI|{RUNTIME,READER,'scripts/verify-wave66-postgres.cjs','docs/RELEASE_ROADMAP_2026_2027_FA.md','scripts/batch4_accepted_source.py','scripts/verify-batch4-safety.py'}
+assert NEW=={'scripts/battery_stage1_accepted_source.py','scripts/verify-battery-stage1.cjs','scripts/verify-battery-stage1.py','scripts/verify-battery-reader.cjs','scripts/build-school-retry-policy.py','scripts/verify-school-retry-policy.cjs','supabase/review/school-progression-v580/retry-policy.sql',LIBRARY_ACL,'scripts/verify-school-assessment-restart.cjs'}
 # Second narrow performance delta: retain all authority, openBook and server checks.
 exact(READER,[
  ('  catalogBusy=true;\n  try{','  catalogBusy=true;lastCatalog=Date.now();\n  try{'),
@@ -76,3 +76,16 @@ assert hashlib.sha256(src[start:end].encode()).hexdigest()=='84ef2b299bc3d4d9279
 assert LIBRARY_ACL=='supabase/review/wave6_6-live-security/library-readonly-acl.sql'
 assert hashlib.sha256(Path(LIBRARY_ACL).read_bytes()).hexdigest()=='b7006fe4e8e1a2a8620d8ad78e293ac1487bee52f4dbd51fe4c9709f301d9011'
 subprocess.run(['node','scripts/verify-wave66-postgres.cjs'],check=True)
+
+# Current School assessment UI: exact named changes, existing baseline browser checks retained.
+assert SCHOOL_UI=={'js/nh7-school-cycles-v580.js','js/nh7-school-path-v351.js','js/nh7-security-core-v340.js','scripts/verify-school-secure-retry-v580.cjs'}
+exact('scripts/verify-school-secure-retry-v580.cjs',[("console.log('PASS actual secure lesson quiz FA/EN/HR:","await require('./verify-school-assessment-restart.cjs')(b);console.log('PASS actual secure lesson quiz FA/EN/HR:")])
+school_ui_hashes={
+ 'js/nh7-school-cycles-v580.js':'4a1a33e847eafb3aa913b7e7be7ec3fed2e3e6fe33ae5d057b4c137d72afaed7',
+ 'js/nh7-school-path-v351.js':'da84448573e6a485d8df25672b8aaa23ab24b2edbbfef7f5ea49d72e1ed43dc6',
+ 'js/nh7-security-core-v340.js':'582c9e31a4a98b0ecf80e9c0581360cec906600a17edb8fb3ec30794955f6701',
+ 'scripts/verify-school-assessment-restart.cjs':'24a5ead9c655e7692e6bb91fdbf6685ce877adf196b2d71327af9dde4833e5b1',
+}
+for path,digest in school_ui_hashes.items():
+ assert hashlib.sha256(Path(path).read_bytes()).hexdigest()==digest,'Unreviewed School UI or assessment fixture change: '+path
+ subprocess.run(['node','--check',path],check=True)
