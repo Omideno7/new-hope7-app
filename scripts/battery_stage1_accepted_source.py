@@ -10,7 +10,7 @@ SCHOOL_UI={'js/nh7-school-cycles-v580.js','js/nh7-school-path-v351.js','js/nh7-s
 EXISTING=DATE_FIXTURES|SCHOOL_UI|{RUNTIME,READER,'scripts/verify-wave66-postgres.cjs','docs/RELEASE_ROADMAP_2026_2027_FA.md','scripts/batch4_accepted_source.py','scripts/verify-batch4-safety.py'}
 RETRY_REVIEW='supabase/review/school-progression-v580/retry-policy.sql'
 LIBRARY_ACL='supabase/review/wave6_6-live-security/library-readonly-acl.sql'
-NEW={'scripts/battery_stage1_accepted_source.py','scripts/verify-battery-stage1.cjs','scripts/verify-battery-stage1.py','scripts/verify-battery-reader.cjs','scripts/build-school-retry-policy.py','scripts/verify-school-retry-policy.cjs',RETRY_REVIEW,LIBRARY_ACL,'scripts/verify-school-assessment-restart.cjs'}
+NEW={'scripts/battery_stage1_accepted_source.py','scripts/verify-battery-stage1.cjs','scripts/verify-battery-stage1.py','scripts/verify-battery-reader.cjs','scripts/build-school-retry-policy.py','scripts/verify-school-retry-policy.cjs',RETRY_REVIEW,LIBRARY_ACL,'scripts/verify-school-assessment-restart.cjs','scripts/fixtures/school-legacy-live-v581.json'}
 @lru_cache(maxsize=None)
 def before_battery(p):return subprocess.check_output(['git','show',BASE+':'+p])
 def prior_battery_bytes(p):return before_battery(p) if p in EXISTING else Path(p).read_bytes()

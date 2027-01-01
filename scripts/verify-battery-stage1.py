@@ -27,7 +27,7 @@ exact('scripts/verify-batch4-safety.py',[
 ])
 assert DATE_FIXTURES=={'scripts/verify-batch1-browser.cjs','scripts/verify-batch2-browser.cjs','scripts/fixtures/wave6-user.cjs','scripts/verify-batch3b-browser.cjs','scripts/verify-performance-wave1-browser.cjs','scripts/verify-local-first-wave2-browser.cjs','scripts/verify-sermon-note-direction.cjs','scripts/verify-user-writing-direction.cjs','scripts/verify-profile-search-inbox-qa.cjs','scripts/fixtures/wave3-admin.cjs'}
 assert EXISTING==DATE_FIXTURES|SCHOOL_UI|{RUNTIME,READER,'scripts/verify-wave66-postgres.cjs','docs/RELEASE_ROADMAP_2026_2027_FA.md','scripts/batch4_accepted_source.py','scripts/verify-batch4-safety.py'}
-assert NEW=={'scripts/battery_stage1_accepted_source.py','scripts/verify-battery-stage1.cjs','scripts/verify-battery-stage1.py','scripts/verify-battery-reader.cjs','scripts/build-school-retry-policy.py','scripts/verify-school-retry-policy.cjs','supabase/review/school-progression-v580/retry-policy.sql',LIBRARY_ACL,'scripts/verify-school-assessment-restart.cjs'}
+assert NEW=={'scripts/battery_stage1_accepted_source.py','scripts/verify-battery-stage1.cjs','scripts/verify-battery-stage1.py','scripts/verify-battery-reader.cjs','scripts/build-school-retry-policy.py','scripts/verify-school-retry-policy.cjs','supabase/review/school-progression-v580/retry-policy.sql',LIBRARY_ACL,'scripts/verify-school-assessment-restart.cjs','scripts/fixtures/school-legacy-live-v581.json'}
 # Second narrow performance delta: retain all authority, openBook and server checks.
 exact(READER,[
  ('  catalogBusy=true;\n  try{','  catalogBusy=true;lastCatalog=Date.now();\n  try{'),
@@ -82,10 +82,13 @@ assert SCHOOL_UI=={'js/nh7-school-cycles-v580.js','js/nh7-school-path-v351.js','
 exact('scripts/verify-school-secure-retry-v580.cjs',[("console.log('PASS actual secure lesson quiz FA/EN/HR:","await require('./verify-school-assessment-restart.cjs')(b);console.log('PASS actual secure lesson quiz FA/EN/HR:")])
 school_ui_hashes={
  'js/nh7-school-cycles-v580.js':'4a1a33e847eafb3aa913b7e7be7ec3fed2e3e6fe33ae5d057b4c137d72afaed7',
- 'js/nh7-school-path-v351.js':'da84448573e6a485d8df25672b8aaa23ab24b2edbbfef7f5ea49d72e1ed43dc6',
+ 'js/nh7-school-path-v351.js':'0cfcdaf4684cb54c8773cbf125b5a5b00f37e3875a9be0da91ed926170d58eab',
  'js/nh7-security-core-v340.js':'582c9e31a4a98b0ecf80e9c0581360cec906600a17edb8fb3ec30794955f6701',
- 'scripts/verify-school-assessment-restart.cjs':'24a5ead9c655e7692e6bb91fdbf6685ce877adf196b2d71327af9dde4833e5b1',
+ 'scripts/verify-school-assessment-restart.cjs':'6f3e25da33027a342886afdb3d20f1056804184595aab48b43e92e75dbd3af77',
 }
 for path,digest in school_ui_hashes.items():
  assert hashlib.sha256(Path(path).read_bytes()).hexdigest()==digest,'Unreviewed School UI or assessment fixture change: '+path
  subprocess.run(['node','--check',path],check=True)
+
+# Exact metadata only: ten legacy SQL declarations plus hash/ACL preflight in the review compiler.
+assert hashlib.sha256(Path('scripts/fixtures/school-legacy-live-v581.json').read_bytes()).hexdigest()=='0279f9195b204a6aa112cc24371b55a4833aebee928f95dcbe4339acad1821c7'

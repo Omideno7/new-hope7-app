@@ -543,3 +543,668 @@ create or replace function public.nh7_school_path_state_v350()
 returns jsonb language sql stable security definer set search_path='' as $$select public.nh7_school_path_state_v351()$$;
 revoke all on function public.nh7_school_class_exam_session_v350(text),public.nh7_school_final_exam_session_v350(text),public.nh7_school_path_state_v350() from public,anon;
 grant execute on function public.nh7_school_class_exam_session_v350(text),public.nh7_school_final_exam_session_v350(text),public.nh7_school_path_state_v350() to authenticated;
+
+
+do $$ begin
+ if to_regprocedure('public.nh7_admin_delete_school_assignment(uuid)') is null or md5(pg_get_functiondef(to_regprocedure('public.nh7_admin_delete_school_assignment(uuid)'))) is distinct from '14827c14fb798a0c9d40da4e26bcdc1c' or has_function_privilege('authenticated','public.nh7_admin_delete_school_assignment(uuid)','EXECUTE') is distinct from true or has_function_privilege('anon','public.nh7_admin_delete_school_assignment(uuid)','EXECUTE') then raise exception 'legacy_school_contract_drift: nh7_admin_delete_school_assignment';end if;
+ if to_regprocedure('public.nh7_admin_review_assignment_v237(uuid,text,integer,text)') is null or md5(pg_get_functiondef(to_regprocedure('public.nh7_admin_review_assignment_v237(uuid,text,integer,text)'))) is distinct from 'c085faf536de1beafc2cf8c5b875e808' or has_function_privilege('authenticated','public.nh7_admin_review_assignment_v237(uuid,text,integer,text)','EXECUTE') is distinct from true or has_function_privilege('anon','public.nh7_admin_review_assignment_v237(uuid,text,integer,text)','EXECUTE') then raise exception 'legacy_school_contract_drift: nh7_admin_review_assignment_v237';end if;
+ if to_regprocedure('public.nh7_admin_school_assignments_feed(integer)') is null or md5(pg_get_functiondef(to_regprocedure('public.nh7_admin_school_assignments_feed(integer)'))) is distinct from '01dd17e2fc6472faec4737122355cdaa' or has_function_privilege('authenticated','public.nh7_admin_school_assignments_feed(integer)','EXECUTE') is distinct from true or has_function_privilege('anon','public.nh7_admin_school_assignments_feed(integer)','EXECUTE') then raise exception 'legacy_school_contract_drift: nh7_admin_school_assignments_feed';end if;
+ if to_regprocedure('public.nh7_admin_school_assignments_feed_v237(integer)') is null or md5(pg_get_functiondef(to_regprocedure('public.nh7_admin_school_assignments_feed_v237(integer)'))) is distinct from '1100c15549c70410b7efff0490a762a6' or has_function_privilege('authenticated','public.nh7_admin_school_assignments_feed_v237(integer)','EXECUTE') is distinct from true or has_function_privilege('anon','public.nh7_admin_school_assignments_feed_v237(integer)','EXECUTE') then raise exception 'legacy_school_contract_drift: nh7_admin_school_assignments_feed_v237';end if;
+ if to_regprocedure('public.nh7_admin_school_assignments_feed_v238(integer)') is null or md5(pg_get_functiondef(to_regprocedure('public.nh7_admin_school_assignments_feed_v238(integer)'))) is distinct from '9859e2f8d8fa66b0593b65dddba4eebd' or has_function_privilege('authenticated','public.nh7_admin_school_assignments_feed_v238(integer)','EXECUTE') is distinct from true or has_function_privilege('anon','public.nh7_admin_school_assignments_feed_v238(integer)','EXECUTE') then raise exception 'legacy_school_contract_drift: nh7_admin_school_assignments_feed_v238';end if;
+ if to_regprocedure('public.nh7_school_gate_for_email_v373(text,text,text)') is null or md5(pg_get_functiondef(to_regprocedure('public.nh7_school_gate_for_email_v373(text,text,text)'))) is distinct from 'f8c24b3c961ede54381facb36de51697' or has_function_privilege('authenticated','public.nh7_school_gate_for_email_v373(text,text,text)','EXECUTE') is distinct from false or has_function_privilege('anon','public.nh7_school_gate_for_email_v373(text,text,text)','EXECUTE') then raise exception 'legacy_school_contract_drift: nh7_school_gate_for_email_v373';end if;
+ if to_regprocedure('public.nh7_school_gate_for_email_v381(text,text,text)') is null or md5(pg_get_functiondef(to_regprocedure('public.nh7_school_gate_for_email_v381(text,text,text)'))) is distinct from 'f8764be7aca0707ba6ef3273dfeab10c' or has_function_privilege('authenticated','public.nh7_school_gate_for_email_v381(text,text,text)','EXECUTE') is distinct from false or has_function_privilege('anon','public.nh7_school_gate_for_email_v381(text,text,text)','EXECUTE') then raise exception 'legacy_school_contract_drift: nh7_school_gate_for_email_v381';end if;
+ if to_regprocedure('public.nh7_school_requirements_v372(text)') is null or md5(pg_get_functiondef(to_regprocedure('public.nh7_school_requirements_v372(text)'))) is distinct from '670d10899b711fae9601f47ab1d7ac3d' or has_function_privilege('authenticated','public.nh7_school_requirements_v372(text)','EXECUTE') is distinct from true or has_function_privilege('anon','public.nh7_school_requirements_v372(text)','EXECUTE') then raise exception 'legacy_school_contract_drift: nh7_school_requirements_v372';end if;
+ if to_regprocedure('public.nh7_school_requirements_v380(text)') is null or md5(pg_get_functiondef(to_regprocedure('public.nh7_school_requirements_v380(text)'))) is distinct from 'b670734be3f06c6dbd7f1122a2cce6fe' or has_function_privilege('authenticated','public.nh7_school_requirements_v380(text)','EXECUTE') is distinct from true or has_function_privilege('anon','public.nh7_school_requirements_v380(text)','EXECUTE') then raise exception 'legacy_school_contract_drift: nh7_school_requirements_v380';end if;
+ if to_regprocedure('public.nh7_submit_school_assignment_v372(text,text,text,text,text)') is null or md5(pg_get_functiondef(to_regprocedure('public.nh7_submit_school_assignment_v372(text,text,text,text,text)'))) is distinct from 'e999675a913cd416f5bd8daadc266fe6' or has_function_privilege('authenticated','public.nh7_submit_school_assignment_v372(text,text,text,text,text)','EXECUTE') is distinct from true or has_function_privilege('anon','public.nh7_submit_school_assignment_v372(text,text,text,text,text)','EXECUTE') then raise exception 'legacy_school_contract_drift: nh7_submit_school_assignment_v372';end if;
+end $$;
+
+CREATE OR REPLACE FUNCTION public.nh7_school_requirements_v372(p_course_code text DEFAULT 'foundation_school'::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_email text:=lower(trim(coalesce(auth.jwt()->>'email','')));
+  v_course text:=coalesce(nullif(trim(p_course_code),''),'foundation_school');
+  v_lessons jsonb;
+  v_total integer:=0;
+  v_audio_done integer:=0;
+  v_assignments_done integer:=0;
+  v_ready integer:=0;
+  v_exam public.school_exams;
+  v_attempts integer:=0;
+  v_passed boolean:=false;
+begin
+  if auth.uid() is null or v_email='' then raise exception 'login_required'; end if;
+  if not public.nh7_school_access_approved_v230(auth.uid(),v_email,'') then raise exception 'school_approval_required'; end if;
+
+  with rows as (
+    select l.lesson_code,l.lesson_order,
+      l.content_data#>'{translations,fa}' as fa,
+      l.content_data#>'{translations,en}' as en,
+      l.content_data#>'{translations,hr}' as hr,
+      case when private.nh7_school_cycle_v580(auth.uid(),v_course)=0 then public.nh7_school_audio_status_for_email_v372(v_email,l.lesson_code) else jsonb_build_object('lesson_code',l.lesson_code,'found',true,'completed',exists(select 1 from private.nh7_school_progress_active_v580 p where private.nh7_school_activity_owner_v580(p.user_id,p.user_email)=auth.uid() and p.lesson_code=l.lesson_code and (p.completed_at is not null or p.progress_percent>=100)),'duration_seconds',0,'listened_seconds',0,'max_position_seconds',0,'session_count',0,'percent',0,'required_listened_percent',95,'required_position_percent',98) end as audio,
+      a.id as assignment_id,a.status as assignment_status,a.submitted_at,a.reviewed_at,a.score_percent,
+      (a.id is not null and length(trim(coalesce(a.answer_text,'')))>=40 and lower(coalesce(a.status,'')) not in ('rejected','deleted')) as assignment_submitted
+    from public.school_lessons l
+    left join private.nh7_school_assignments_active_v580 a
+      on private.nh7_school_activity_owner_v580(a.user_id,a.user_email)=auth.uid() and a.course_code=v_course and a.lesson_code=l.lesson_code
+    where l.is_active
+      and coalesce(nullif(l.content_data#>>'{course,code}',''),'foundation_school')=v_course
+  ), shaped as (
+    select *,coalesce((audio->>'completed')::boolean,false) as audio_completed,
+      (coalesce((audio->>'completed')::boolean,false) and assignment_submitted) as lesson_ready
+    from rows
+  )
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'lesson_code',lesson_code,'lesson_order',lesson_order,'translations',jsonb_build_object('fa',fa,'en',en,'hr',hr),
+           'audio',audio,'audio_completed',audio_completed,
+           'assignment_id',assignment_id,'assignment_status',assignment_status,
+           'assignment_submitted',assignment_submitted,'assignment_score_percent',score_percent,
+           'submitted_at',submitted_at,'reviewed_at',reviewed_at,'lesson_ready',lesson_ready
+         ) order by lesson_order),'[]'::jsonb),
+         count(*)::integer,
+         count(*) filter(where audio_completed)::integer,
+         count(*) filter(where assignment_submitted)::integer,
+         count(*) filter(where lesson_ready)::integer
+    into v_lessons,v_total,v_audio_done,v_assignments_done,v_ready
+  from shaped;
+
+  select * into v_exam from public.school_exams e
+  where e.is_active and e.exam_scope='course' and e.course_code=v_course
+  order by e.sort_order,e.created_at limit 1;
+  if found then
+    select count(*)::integer,coalesce(bool_or(a.passed),false)
+      into v_attempts,v_passed
+    from private.nh7_school_attempts_active_v580 a
+    where a.course_code=v_course and a.exam_id=v_exam.id and private.nh7_school_activity_owner_v580(a.user_id,a.user_email)=auth.uid();
+  end if;
+
+  return jsonb_build_object(
+    'ok',true,'course_code',v_course,'email',v_email,'lessons',v_lessons,
+    'total_lessons',v_total,'audio_completed_count',v_audio_done,
+    'assignments_submitted_count',v_assignments_done,'ready_lessons_count',v_ready,
+    'course_ready',(v_total>0 and v_ready=v_total),
+    'exam',case when v_exam.id is null then null else (to_jsonb(v_exam)-'questions') end,
+    'attempts_used',v_attempts,'passed_already',v_passed,
+    'remaining_attempts',case when v_exam.id is null or v_passed then 0 else greatest(0,v_exam.max_attempts-v_attempts) end,
+    'grading',jsonb_build_object(
+      'exam_weight',coalesce(v_exam.exam_weight,70),
+      'assignment_weight',coalesce(v_exam.assignment_weight,30),
+      'passing_score',coalesce(v_exam.passing_score,70),
+      'max_attempts',coalesce(v_exam.max_attempts,3)
+    )
+  );
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.nh7_school_requirements_v380(p_course_code text DEFAULT 'foundation_school'::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_email text:=lower(trim(coalesce(auth.jwt()->>'email','')));
+  v_course text:=coalesce(nullif(trim(p_course_code),''),'foundation_school');
+  v_lessons integer:=0;
+  v_lesson_done integer:=0;
+  v_assignment integer:=100;
+  v_assignment_done integer:=0;
+  v_assignment_total integer:=0;
+  v_rows jsonb:='[]'::jsonb;
+begin
+  if auth.uid() is null or v_email='' then raise exception 'login_required'; end if;
+  if not public.nh7_school_access_approved_v230(auth.uid(),v_email,'') then
+    raise exception 'school_approval_required';
+  end if;
+
+  with lessons as (
+    select l.lesson_code,
+      coalesce(
+        l.content_data#>>'{translations,fa,lesson_title}',
+        l.content_data#>>'{translations,en,lesson_title}',
+        l.lesson_code
+      ) title
+    from public.school_lessons l
+    where l.is_active
+      and coalesce(nullif(l.content_data#>>'{course,code}',''),'foundation_school')=v_course
+  ),
+  status as (
+    select l.lesson_code,l.title,
+      exists(
+        select 1
+        from private.nh7_school_progress_active_v580 p
+        where private.nh7_school_activity_owner_v580(p.user_id,p.user_email)=auth.uid()
+          and p.lesson_code=l.lesson_code
+          and (p.completed_at is not null or p.progress_percent>=100)
+      ) lesson_completed
+    from lessons l
+  )
+  select count(*)::integer,
+         count(*) filter(where lesson_completed)::integer,
+         coalesce(jsonb_agg(jsonb_build_object(
+           'lesson_code',lesson_code,
+           'title',title,
+           'lesson_completed',lesson_completed,
+           'audio_completed',true,
+           'listened_seconds',0,
+           'duration_seconds',0
+         ) order by lesson_code),'[]'::jsonb)
+  into v_lessons,v_lesson_done,v_rows
+  from status;
+
+  select coalesce(s.score_percent,100),
+         coalesce(s.completed_count,0),
+         coalesce(s.total_count,0)
+  into v_assignment,v_assignment_done,v_assignment_total
+  from public.nh7_assignment_score_for_user(v_email,v_course) s;
+
+  v_assignment:=coalesce(v_assignment,100);
+  v_assignment_done:=coalesce(v_assignment_done,0);
+  v_assignment_total:=coalesce(v_assignment_total,0);
+
+  return jsonb_build_object(
+    'ok',true,
+    'course_code',v_course,
+    'lesson_count',v_lessons,
+    'lessons_completed',v_lesson_done,
+    'audio_completed',v_lessons,
+    'assignment_completed',v_assignment_done,
+    'assignment_total',v_assignment_total,
+    'assignment_score',v_assignment,
+    'lessons',v_rows,
+    'all_lessons_complete',v_lessons>0 and v_lesson_done=v_lessons,
+    'all_audio_complete',true,
+    'all_assignments_complete',v_assignment_done>=v_assignment_total,
+    'exam_ready',v_lessons>0 and v_lesson_done=v_lessons and v_assignment_done>=v_assignment_total,
+    'tracking_disabled',true
+  );
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.nh7_school_gate_for_email_v373(p_user_email text, p_course_code text DEFAULT 'foundation_school'::text, p_lesson_code text DEFAULT NULL::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_email text := lower(trim(coalesce(p_user_email,'')));
+  v_course text := coalesce(nullif(trim(coalesce(p_course_code,'')),''),'foundation_school');
+  v_only_lesson text := nullif(trim(coalesce(p_lesson_code,'')),'');
+  v_rows jsonb := '[]'::jsonb;
+  v_missing_audio jsonb := '[]'::jsonb;
+  v_missing_assignment jsonb := '[]'::jsonb;
+  v_total integer := 0;
+  v_audio_done integer := 0;
+  v_assignment_done integer := 0;
+  v_audio boolean;
+  v_assignment boolean;
+  v_assignment_status text;
+  v_assignment_score integer;
+  r record;
+begin
+  if auth.uid() is null or v_email='' or private.nh7_school_activity_owner_v580(null,v_email) is distinct from auth.uid() then
+    raise exception 'login_required';
+  end if;
+
+  for r in
+    select l.lesson_code,l.lesson_order,
+           coalesce(nullif(l.content_data#>>'{course,code}',''),'foundation_school') as course_code,
+           coalesce(l.content_data#>>'{translations,fa,class_title}',l.lesson_code) as title_fa,
+           coalesce(l.content_data#>>'{translations,en,class_title}',l.lesson_code) as title_en,
+           coalesce(l.content_data#>>'{translations,hr,class_title}',l.lesson_code) as title_hr
+    from public.school_lessons l
+    where l.is_active
+      and coalesce(nullif(l.content_data#>>'{course,code}',''),'foundation_school')=v_course
+      and (v_only_lesson is null or l.lesson_code=v_only_lesson)
+    order by l.lesson_order,l.lesson_code
+  loop
+    v_total:=v_total+1;
+
+    select case when private.nh7_school_cycle_v580(auth.uid(),v_course)>0 then exists(select 1 from private.nh7_school_progress_active_v580 p where private.nh7_school_activity_owner_v580(p.user_id,p.user_email)=auth.uid() and p.lesson_code=r.lesson_code and (p.completed_at is not null or p.progress_percent>=100)) else exists(
+      select 1
+      from public.nh7_audio_sessions s
+      where lower(trim(coalesce(s.user_email,'')))=v_email
+        and s.media_type='school'
+        and s.media_id=r.lesson_code
+        and s.completed=true
+        and (
+          s.duration_seconds<=0
+          or greatest(s.max_position_seconds,s.listened_seconds)>=floor(s.duration_seconds*.90)
+        )
+    ) end into v_audio;
+
+    select
+      coalesce(a.status,''),
+      coalesce(a.score_percent,0),
+      (length(trim(coalesce(a.answer_text,'')))>=40
+       and lower(trim(coalesce(a.status,''))) not in ('rejected','deleted','removed'))
+    into v_assignment_status,v_assignment_score,v_assignment
+    from private.nh7_school_assignments_active_v580 a
+    where private.nh7_school_activity_owner_v580(a.user_id,a.user_email)=auth.uid() and a.course_code=v_course
+      and a.lesson_code=r.lesson_code
+    limit 1;
+
+    v_assignment:=coalesce(v_assignment,false);
+    v_assignment_status:=coalesce(v_assignment_status,'');
+    v_assignment_score:=coalesce(v_assignment_score,0);
+
+    if v_audio then
+      v_audio_done:=v_audio_done+1;
+    else
+      v_missing_audio:=v_missing_audio || jsonb_build_array(r.lesson_code);
+    end if;
+
+    if v_assignment then
+      v_assignment_done:=v_assignment_done+1;
+    else
+      v_missing_assignment:=v_missing_assignment || jsonb_build_array(r.lesson_code);
+    end if;
+
+    v_rows:=v_rows || jsonb_build_array(jsonb_build_object(
+      'lesson_code',r.lesson_code,
+      'lesson_order',r.lesson_order,
+      'course_code',r.course_code,
+      'title_fa',r.title_fa,
+      'title_en',r.title_en,
+      'title_hr',r.title_hr,
+      'audio_complete',v_audio,
+      'assignment_complete',v_assignment,
+      'assignment_status',v_assignment_status,
+      'assignment_score',v_assignment_score
+    ));
+  end loop;
+
+  return jsonb_build_object(
+    'ok',true,
+    'course_code',v_course,
+    'lesson_code',v_only_lesson,
+    'total_lessons',v_total,
+    'audio_completed',v_audio_done,
+    'assignments_completed',v_assignment_done,
+    'all_audio_complete',(v_total>0 and v_audio_done=v_total),
+    'all_assignments_complete',(v_total>0 and v_assignment_done=v_total),
+    'ready_for_exam',(v_total>0 and v_audio_done=v_total and v_assignment_done=v_total),
+    'missing_audio',v_missing_audio,
+    'missing_assignments',v_missing_assignment,
+    'lessons',v_rows
+  );
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.nh7_school_gate_for_email_v381(p_user_email text, p_course_code text DEFAULT 'foundation_school'::text, p_lesson_code text DEFAULT NULL::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_email text:=lower(trim(coalesce(p_user_email,'')));
+  v_course text:=coalesce(nullif(trim(coalesce(p_course_code,'')),''),'foundation_school');
+  v_only_lesson text:=nullif(trim(coalesce(p_lesson_code,'')),'');
+  v_rows jsonb:='[]'::jsonb;
+  v_missing_assignment jsonb:='[]'::jsonb;
+  v_total integer:=0;
+  v_assignment_done integer:=0;
+  v_assignment boolean;
+  v_assignment_status text;
+  v_assignment_score integer;
+  r record;
+begin
+  if auth.uid() is null or v_email='' or private.nh7_school_activity_owner_v580(null,v_email) is distinct from auth.uid() then raise exception 'login_required'; end if;
+  for r in
+    select l.lesson_code,l.lesson_order,
+      coalesce(nullif(l.content_data#>>'{course,code}',''),'foundation_school') course_code,
+      coalesce(l.content_data#>>'{translations,fa,class_title}',l.lesson_code) title_fa,
+      coalesce(l.content_data#>>'{translations,en,class_title}',l.lesson_code) title_en,
+      coalesce(l.content_data#>>'{translations,hr,class_title}',l.lesson_code) title_hr
+    from public.school_lessons l
+    where l.is_active
+      and coalesce(nullif(l.content_data#>>'{course,code}',''),'foundation_school')=v_course
+      and (v_only_lesson is null or l.lesson_code=v_only_lesson)
+    order by l.lesson_order,l.lesson_code
+  loop
+    v_total:=v_total+1;
+    select coalesce(a.status,''),coalesce(a.score_percent,0),
+      (length(trim(coalesce(a.answer_text,'')))>=40
+       and lower(trim(coalesce(a.status,''))) not in ('rejected','deleted','removed'))
+    into v_assignment_status,v_assignment_score,v_assignment
+    from private.nh7_school_assignments_active_v580 a
+    where private.nh7_school_activity_owner_v580(a.user_id,a.user_email)=auth.uid() and a.course_code=v_course and a.lesson_code=r.lesson_code
+    limit 1;
+
+    v_assignment:=coalesce(v_assignment,false);
+    v_assignment_status:=coalesce(v_assignment_status,'');
+    v_assignment_score:=coalesce(v_assignment_score,0);
+
+    if v_assignment then
+      v_assignment_done:=v_assignment_done+1;
+    else
+      v_missing_assignment:=v_missing_assignment||jsonb_build_array(r.lesson_code);
+    end if;
+
+    v_rows:=v_rows||jsonb_build_array(jsonb_build_object(
+      'lesson_code',r.lesson_code,
+      'lesson_order',r.lesson_order,
+      'course_code',r.course_code,
+      'title_fa',r.title_fa,
+      'title_en',r.title_en,
+      'title_hr',r.title_hr,
+      'audio_complete',true,
+      'assignment_complete',v_assignment,
+      'assignment_status',v_assignment_status,
+      'assignment_score',v_assignment_score
+    ));
+  end loop;
+
+  return jsonb_build_object(
+    'ok',true,
+    'course_code',v_course,
+    'lesson_code',v_only_lesson,
+    'total_lessons',v_total,
+    'audio_completed',v_total,
+    'assignments_completed',v_assignment_done,
+    'all_audio_complete',true,
+    'all_assignments_complete',(v_total>0 and v_assignment_done=v_total),
+    'ready_for_exam',(v_total>0 and v_assignment_done=v_total),
+    'missing_audio','[]'::jsonb,
+    'missing_assignments',v_missing_assignment,
+    'lessons',v_rows,
+    'version','3.8.2-no-audio-gate'
+  );
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.nh7_submit_school_assignment_v372(p_course_code text, p_lesson_code text, p_answer_text text, p_language text DEFAULT 'en'::text, p_user_name text DEFAULT ''::text)
+ RETURNS school_assignments
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_email text:=lower(trim(coalesce(auth.jwt()->>'email','')));
+  v_course text:=coalesce(nullif(trim(p_course_code),''),'foundation_school');
+  v_code text:=trim(coalesce(p_lesson_code,''));
+  v_answer text:=trim(coalesce(p_answer_text,''));
+  v_audio jsonb;
+  v_existing public.school_assignments;
+  v_row public.school_assignments;
+begin
+  if auth.uid() is null or v_email='' then raise exception 'login_required'; end if;
+  if not public.nh7_school_access_approved_v230(auth.uid(),v_email,'') then raise exception 'school_approval_required'; end if;
+  if v_code='' or not exists(select 1 from public.school_lessons l where l.lesson_code=v_code and l.is_active) then raise exception 'lesson_not_found'; end if;
+
+  if private.nh7_school_cycle_v580(auth.uid(),v_course)<>0 then raise exception 'school_cycle_changed';end if;
+  v_audio:=public.nh7_school_audio_status_for_email_v372(v_email,v_code);
+  if not coalesce((v_audio->>'completed')::boolean,false) then raise exception 'audio_completion_required'; end if;
+  if length(v_answer)<40 or array_length(regexp_split_to_array(v_answer,'\s+'),1)<5 then raise exception 'assignment_answer_too_short'; end if;
+  if regexp_replace(lower(v_answer),'[^[:alnum:]آ-ی]+','','g') ~ '^(.)(\1){15,}$' then raise exception 'assignment_answer_invalid'; end if;
+
+  if not exists(select 1 from public.school_lessons l where l.lesson_code=v_code and l.course_code=v_course and l.is_active) then raise exception 'lesson_not_found';end if;
+  v_row:=private.nh7_school_assignment_v580(v_course,v_code,v_answer,p_language,left(coalesce(p_user_name,''),200),0);
+  perform private.nh7_school_progress_v580(v_code,100,now(),0);
+  return v_row;
+end;
+$function$;
+
+create or replace function private.nh7_school_assignment_v580(
+  p_course_code text,
+  p_lesson_code text,
+  p_answer_text text,
+  p_language text default 'en',
+  p_user_name text default '', p_expected_cycle integer default 0
+)
+returns public.school_assignments
+language plpgsql
+security definer
+set search_path=''
+as $function$
+declare
+  v_uid uuid := (select auth.uid());
+  v_email text := lower(trim(coalesce((select auth.jwt())->>'email','')));
+  v_write_email text := '';
+  v_course text := coalesce(nullif(trim(p_course_code),''),'foundation_school');
+  v_lesson text := trim(coalesce(p_lesson_code,''));
+  v_answer text := trim(coalesce(p_answer_text,''));
+  v_existing public.school_assignments;
+  v_row public.school_assignments;
+begin
+  if v_uid is null then raise exception 'Login required'; end if;
+  if not public.nh7_school_access_approved_v230(v_uid,'','') then
+    raise exception 'school_approval_required';
+  end if;
+  perform private.nh7_school_ensure_cycle_v580(v_uid,v_course);if private.nh7_school_cycle_v580(v_uid,v_course) is distinct from p_expected_cycle then raise exception 'school_cycle_changed';end if;
+  if v_lesson='' then raise exception 'Lesson code is required'; end if;
+  if not exists(select 1 from public.school_lessons l where l.lesson_code=v_lesson and l.course_code=v_course and l.is_active) then raise exception 'lesson_not_found';end if;
+  if length(v_answer)<10 then raise exception 'Assignment answer is too short'; end if;
+
+  select lower(trim(u.email)) into v_write_email
+  from auth.users u where u.id=v_uid limit 1;
+  v_write_email:=coalesce(nullif(v_write_email,''),nullif(v_email,''));
+  if coalesce(v_write_email,'')='' then raise exception 'Login required'; end if;
+
+  select * into v_existing
+  from private.nh7_school_assignments_active_v580 a
+  where a.lesson_code=v_lesson
+    and (
+      a.user_id=v_uid
+      or (a.user_id is null and v_email<>'' and lower(trim(a.user_email))=v_email)
+    )
+  order by case when a.user_id=v_uid then 0 else 1 end,a.updated_at desc
+  limit 1
+  for update;
+
+  if found and lower(coalesce(v_existing.status,''))='approved' then
+    raise exception 'assignment_already_approved';
+  end if;
+
+  if found then
+    update public.school_assignments a
+       set user_name=coalesce(p_user_name,''),
+           course_code=v_course,
+           answer_text=v_answer,
+           language=case when lower(coalesce(p_language,'en')) in ('fa','en','hr') then lower(p_language) else 'en' end,
+           status='submitted',
+           score_percent=0,
+           admin_feedback='',
+           submitted_at=now(),
+           reviewed_at=null,
+           updated_at=now()
+     where a.id=v_existing.id
+     returning * into v_row;
+  else
+    insert into public.school_assignments(
+      school_cycle,user_id,user_email,user_name,course_code,lesson_code,answer_text,language,
+      status,score_percent,admin_feedback,submitted_at,reviewed_at,updated_at
+    ) values(
+      p_expected_cycle,v_uid,v_write_email,coalesce(p_user_name,''),v_course,v_lesson,v_answer,
+      case when lower(coalesce(p_language,'en')) in ('fa','en','hr') then lower(p_language) else 'en' end,
+      'submitted',0,'',now(),null,now()
+    )
+    returning * into v_row;
+  end if;
+
+  perform private.nh7_recalculate_exam_scores_identity_v128(v_uid,v_email,v_course);
+  return v_row;
+end;
+$function$;
+
+create function private.nh7_school_lock_active_assignment_v581(p_id uuid)
+returns public.school_assignments language plpgsql security definer set search_path='' as $$
+declare a public.school_assignments; row_owner uuid; row_course text;
+begin
+ select * into a from public.school_assignments where id=p_id;
+ if not found then return null;end if;
+ row_owner:=private.nh7_school_activity_owner_v580(a.user_id,a.user_email);row_course:=a.course_code;
+ if row_owner is null or row_course is null then raise exception 'school_identity_required';end if;
+ perform pg_advisory_xact_lock(hashtextextended('nh7-cycle|'||row_owner::text||'|'||row_course,0));
+ select * into a from public.school_assignments where id=p_id for update;
+ if not found then return null;end if;
+ if private.nh7_school_activity_owner_v580(a.user_id,a.user_email) is distinct from row_owner or a.course_code is distinct from row_course or a.school_cycle is distinct from private.nh7_school_cycle_v580(row_owner,row_course) then raise exception 'closed_cycle_immutable';end if;
+ return a;
+end $$;
+revoke all on function private.nh7_school_lock_active_assignment_v581(uuid) from public,anon,authenticated,service_role;
+
+
+CREATE OR REPLACE FUNCTION public.nh7_admin_delete_school_assignment(p_id uuid)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_row public.school_assignments;
+begin
+  if auth.uid() is null or not coalesce(private.nh7_admin_is_owner_v350(),false) or not coalesce(public.nh7_admin_is_admin_v170(), false) then raise exception 'Admin access required'; end if;
+  v_row:=private.nh7_school_lock_active_assignment_v581(p_id);
+  if v_row.id is null then return false; end if;
+  delete from public.school_assignments where id=p_id;
+  perform private.nh7_recalculate_exam_scores_identity_v128(private.nh7_school_activity_owner_v580(v_row.user_id,v_row.user_email),v_row.user_email,v_row.course_code);
+  return true;
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.nh7_admin_review_assignment_v237(p_id uuid, p_status text, p_score integer DEFAULT 0, p_feedback text DEFAULT ''::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_old public.school_assignments%rowtype;
+  v_new public.school_assignments%rowtype;
+  v_status text := lower(trim(coalesce(p_status,'')));
+  v_feedback text := left(trim(coalesce(p_feedback,'')),4000);
+  v_notified boolean := false;
+  v_title text;
+  v_body text;
+begin
+  if auth.uid() is null or not coalesce(private.nh7_admin_is_owner_v350(),false) or not coalesce(public.nh7_is_admin(),false) then
+    raise exception 'Admin access required';
+  end if;
+  if v_status not in ('submitted','approved','needs_revision') then
+    raise exception 'Invalid assignment status';
+  end if;
+
+  v_old:=private.nh7_school_lock_active_assignment_v581(p_id);
+  if v_old.id is null then raise exception 'Assignment not found'; end if;
+
+  update public.school_assignments
+  set status=v_status,
+      score_percent=case when v_status='needs_revision' then 0 else greatest(0,least(coalesce(p_score,0),100)) end,
+      admin_feedback=v_feedback,
+      reviewed_at=now(),
+      updated_at=now()
+  where id=p_id
+  returning * into v_new;
+
+  if v_status='needs_revision' and (coalesce(v_old.status,'')<>v_status or coalesce(v_old.admin_feedback,'')<>v_feedback) then
+    v_title := case lower(coalesce(v_new.language,'fa'))
+      when 'en' then 'Your assignment needs revision'
+      when 'hr' then 'Vaš zadatak treba doradu'
+      else 'تکلیف شما نیاز به اصلاح دارد' end;
+    v_body := case lower(coalesce(v_new.language,'fa'))
+      when 'en' then 'Please open the School section and revise your assignment.'
+      when 'hr' then 'Otvorite odjeljak Škola i doradite svoj zadatak.'
+      else 'لطفاً وارد بخش مدرسه شوید و تکلیف خود را طبق توضیح خادم اصلاح کنید.' end;
+    if v_feedback<>'' then v_body := v_body || E'\n\n' || v_feedback; end if;
+    insert into public.notification_inbox(user_email,title,body,category,language,delivered_at)
+    values(lower(trim(v_new.user_email)),v_title,v_body,'school_assignment_review',coalesce(nullif(lower(v_new.language),''),'fa'),now());
+    v_notified := true;
+  end if;
+
+  return jsonb_build_object('assignment',to_jsonb(v_new),'notified',v_notified);
+end;
+$function$;
+
+create or replace function public.nh7_admin_review_school_assignment(p_id uuid,p_status text,p_score integer,p_feedback text default '')
+returns public.school_assignments language plpgsql security definer set search_path='' as $$
+declare r public.school_assignments; v_status text:=lower(coalesce(p_status,''));
+begin
+ if auth.uid() is null or not coalesce(private.nh7_admin_is_owner_v350(),false) or not coalesce(public.nh7_admin_is_admin_v170(),false) then raise exception 'Admin access required' using errcode='42501';end if;
+ if v_status not in('approved','needs_revision','submitted') then raise exception 'invalid_assignment_status';end if;
+ r:=private.nh7_school_lock_active_assignment_v581(p_id);
+ if r.id is null then raise exception 'assignment_not_found';end if;
+ update public.school_assignments set status=v_status,score_percent=greatest(0,least(100,coalesce(p_score,0))),admin_feedback=coalesce(p_feedback,''),reviewed_at=case when v_status in('approved','needs_revision') then now() else null end,updated_at=now() where id=p_id returning * into r;
+ perform private.nh7_recalculate_exam_scores_identity_v128(r.user_id,r.user_email,r.course_code);
+ return r;
+end $$;
+
+CREATE OR REPLACE FUNCTION public.nh7_admin_school_assignments_feed(p_limit integer DEFAULT 2000)
+ RETURNS SETOF school_assignments
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+  if auth.uid() is null or not coalesce(private.nh7_admin_is_owner_v350(),false) or not coalesce(public.nh7_admin_is_admin_v170(), false) then
+    raise exception 'Admin access required';
+  end if;
+  return query
+  select a.*
+  from private.nh7_school_assignments_active_v580 a
+  order by
+    case a.status when 'submitted' then 0 when 'needs_revision' then 1 when 'approved' then 2 else 3 end,
+    a.updated_at desc
+  limit greatest(1, least(coalesce(p_limit,2000),5000));
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.nh7_admin_school_assignments_feed_v237(p_limit integer DEFAULT 5000)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_rows jsonb;
+begin
+  if auth.uid() is null or not coalesce(private.nh7_admin_is_owner_v350(),false) or not coalesce(public.nh7_is_admin(),false) then
+    raise exception 'Admin access required';
+  end if;
+  select coalesce(jsonb_agg(to_jsonb(a) order by
+    case a.status when 'submitted' then 0 when 'needs_revision' then 1 when 'approved' then 2 else 3 end,
+    a.updated_at desc), '[]'::jsonb)
+  into v_rows
+  from (
+    select * from private.nh7_school_assignments_active_v580
+    order by case status when 'submitted' then 0 when 'needs_revision' then 1 when 'approved' then 2 else 3 end, updated_at desc
+    limit greatest(1, least(coalesce(p_limit,5000),10000))
+  ) a;
+  -- The admin client normalizes scalar RPC results by taking element zero.
+  -- Return a single outer element so the normalized value remains the full row array.
+  return jsonb_build_array(v_rows);
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.nh7_admin_school_assignments_feed_v238(p_limit integer DEFAULT 5000)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_rows jsonb;
+begin
+  if auth.uid() is null or not coalesce(private.nh7_admin_is_owner_v350(),false) or not coalesce(public.nh7_is_admin(),false) then
+    raise exception 'Admin access required';
+  end if;
+
+  select coalesce(jsonb_agg(to_jsonb(a) order by
+    case a.status when 'submitted' then 0 when 'needs_revision' then 1 when 'approved' then 2 else 3 end,
+    a.updated_at desc), '[]'::jsonb)
+  into v_rows
+  from (
+    select *
+    from private.nh7_school_assignments_active_v580
+    order by case status when 'submitted' then 0 when 'needs_revision' then 1 when 'approved' then 2 else 3 end,
+             updated_at desc
+    limit greatest(1, least(coalesce(p_limit,5000),10000))
+  ) a;
+
+  return jsonb_build_object('rows', v_rows, 'count', jsonb_array_length(v_rows));
+end;
+$function$;
