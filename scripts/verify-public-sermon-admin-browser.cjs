@@ -13,14 +13,38 @@ async function handler({route,req,url,name,body}){if(name==='nh7_admin_sermon_cl
 (async()=>{const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});try{
  const c=await browser.newContext({serviceWorkers:'block',viewport:{width:390,height:844},reducedMotion:'reduce'});await f.seed(c);const calls=await f.intercept(c,base,{delay:handler});const p=await c.newPage();p.setDefaultTimeout(15000);p.on('pageerror',e=>console.log('PAGE ERROR',e.message));
  await p.goto(base+'/admin-v239-stable.html');await p.waitForFunction(()=>window.NH7AdminAuthorityWave3?.snapshot().is_owner&&window.NH7_ADMIN_SERMON_INTEGRITY_VERSION);await p.evaluate(()=>setTab('sermons'));const card=p.locator('#nh7SermonLanguageV581'),act=(a,filter='')=>card.locator('[data-nh7-lang-action="'+a+'"]'+filter);await card.waitFor();assert.equal(reads,0,'Entering legacy sermons must not fetch the new directory');
- await act('open').click();await act('edit','[data-id="'+F+'"]').waitFor();assert.equal(saves.length,0);await act('edit','[data-id="'+F+'"]').click();await act('suggest').waitFor();
+ await act('open').click();await act('edit','[data-id="'+F+'"]').waitFor();assert.equal(saves.length,0);
+ const query=card.locator('[data-sermon-language-query]'),beforeQuery=reads;
+ await query.fill('Test recording');await p.evaluate(()=>setLang('fa'));assert.equal(await query.inputValue(),'Test recording');await p.evaluate(()=>setLang('en'));assert.equal(await query.inputValue(),'Test recording');assert.equal(reads,beforeQuery,'No directory request on locale switch or typing');await query.fill('');await act('edit','[data-id="'+F+'"]').click();await act('suggest').waitFor();
  assert.equal(await card.locator('[data-lng-select=fa]').isChecked(),false);assert.equal(await card.locator('[data-lng-select=en]').isChecked(),false);await act('suggest').click();assert.equal(await card.locator('[data-lng-select=fa]').isChecked(),true);assert.equal(await card.locator('[data-lng-select=en]').isChecked(),true);assert.equal(await card.locator('[data-lng-select=hr]').isChecked(),false);assert.equal(await card.locator('[data-lng-public=fa]').isChecked(),false);assert.equal(await card.locator('[data-lng-cover=en]').inputValue(),'');
  await act('reuse','[data-lang=fa]').click();assert.equal(await card.locator('[data-lng-cover=fa]').inputValue(),records[0].existing_cover_url);assert.equal(await card.locator('[data-lng-cover=en]').inputValue(),'');
  await card.locator('[data-lng-public=fa]').check();await card.locator('[data-lng-public=en]').check();await card.locator('[data-lng-file=en]').setInputFiles(path.join(__dirname,'..','assets','admin-icon-192.png'));
  p.once('dialog',d=>d.dismiss());await act('save').click();assert.equal(uploads.length,0,'Cancel cannot upload');assert.equal(saves.length,0,'Cancel cannot publish');
- if(out){await p.evaluate(()=>document.getElementById('nh7SermonLanguageV581').scrollIntoView());await card.screenshot({path:path.join(out,'admin-phone-en.png')});await p.setViewportSize({width:1180,height:940});await p.evaluate(()=>document.getElementById('nh7SermonLanguageV581').scrollIntoView());await card.screenshot({path:path.join(out,'admin-wide-en.png')});await p.evaluate(()=>setLang('fa'));await p.waitForFunction(()=>document.querySelector('#nh7SermonLanguageV581 h3')?.textContent.includes('زبان'));await card.screenshot({path:path.join(out,'admin-wide-fa.png')});await p.evaluate(()=>setLang('en'));await p.setViewportSize({width:390,height:844})}
+ const expectDraft=async({selected,publicLangs,covers={},filename=''})=>{
+  for(const l of ['fa','en','hr']){
+   assert.equal(await card.locator('[data-lng-select='+l+']').isChecked(),selected.includes(l),'selected '+l);
+   assert.equal(await card.locator('[data-lng-public='+l+']').isChecked(),publicLangs.includes(l),'public '+l);
+   assert.equal(await card.locator('[data-lng-cover='+l+']').inputValue(),covers[l]||'','cover '+l);
+  }
+  if(filename)assert.ok(await card.getByText(filename,{exact:true}).isVisible(),'pending filename preserved');
+ };
+ const firstDraft={selected:['fa','en'],publicLangs:['fa','en'],covers:{fa:records[0].existing_cover_url},filename:'admin-icon-192.png'};
+ await expectDraft(firstDraft);
+ if(out){await p.evaluate(()=>document.getElementById('nh7SermonLanguageV581').scrollIntoView());await card.screenshot({path:path.join(out,'admin-phone-en.png')})}
+ await p.setViewportSize({width:1180,height:940});
+ if(out)await card.screenshot({path:path.join(out,'admin-wide-en.png')});
+ for(const l of ['fa','hr','en']){
+  await p.evaluate(l=>setLang(l),l);
+  await p.waitForFunction(l=>document.documentElement.lang===l,l);
+  await expectDraft(firstDraft);
+  await p.evaluate(()=>render());await expectDraft(firstDraft);
+  if(out&&l==='fa')await card.screenshot({path:path.join(out,'admin-wide-fa.png')});
+ }
+ await p.setViewportSize({width:390,height:844});await expectDraft(firstDraft);
+
  p.once('dialog',d=>d.accept());await act('save').click();await p.waitForFunction(()=>document.querySelector('#nh7SermonLanguageV581 [role=status]')?.textContent.includes('saved and verified'));assert.equal(uploads.length,1);assert.equal(saves.length,1);assert.deepEqual(saves[0].p_changes.map(x=>[x.audio_language,x.public_listening]),[['fa',true],['en',true]]);assert.equal(saves[0].p_changes[0].cover_url,records[0].existing_cover_url);assert.ok(saves[0].p_changes[1].cover_url.includes('/language-covers/'));assert.equal(calls.filter(x=>x.method==='POST'&&x.path.includes('/storage/v1/object/church-audio')).length,0,'No duplicate audio');
  await act('back').click();await act('edit','[data-id="'+H+'"]').click();await act('suggest').click();assert.equal(await card.locator('[data-lng-select=fa]').isChecked(),false);assert.equal(await card.locator('[data-lng-select=en]').isChecked(),true);assert.equal(await card.locator('[data-lng-select=hr]').isChecked(),true);assert.equal(await card.locator('[data-lng-public=hr]').isChecked(),false);
+ await expectDraft({selected:['en','hr'],publicLangs:[]});await p.evaluate(()=>render());await expectDraft({selected:['en','hr'],publicLangs:[]});
  // Changing the review revision behind the editor must deny BEFORE upload or save.
  records[1].revision='b'.repeat(32);await card.locator('[data-lng-public=hr]').check();p.once('dialog',d=>d.accept());await act('save').click();await p.waitForFunction(()=>document.querySelector('#nh7SermonLanguageV581 [role=status]')?.textContent.includes('Could not verify'));assert.equal(saves.length,1);assert.equal(uploads.length,1);assert.equal(await act('save').isDisabled(),true);
  p.once('dialog',d=>d.accept());await act('back').click();await act('edit','[data-id="'+S+'"]').click();await card.locator('[data-lng-select=fa]').check();assert.equal(await card.locator('[data-lng-public=fa]').isDisabled(),true);assert.equal(await act('suggest').count(),0);
@@ -29,5 +53,5 @@ async function handler({route,req,url,name,body}){if(name==='nh7_admin_sermon_cl
  if(out){await p.evaluate(()=>setLang('fa'));await act('back').click();await act('edit','[data-id="'+F+'"]').click();await p.waitForFunction(()=>document.querySelector('#nh7SermonLanguageV581 [data-lng-public=fa]')?.checked);await card.screenshot({path:path.join(out,'admin-phone-fa.png')})}
  await act('back').click();await act('close').click();mode='missing';await act('open').click();await p.waitForFunction(()=>document.querySelector('#nh7SermonLanguageV581 [role=status]')?.textContent.includes('unavailable')||document.querySelector('#nh7SermonLanguageV581 [role=status]')?.textContent.includes('دسترسی'));assert.equal(await act('save').count(),0);assert.equal(saves.length,1);await c.close();
  const restricted=await browser.newContext({serviceWorkers:'block'});await f.seed(restricted,'delegate');const rCalls=await f.intercept(restricted,base,{role:'delegate',delay:handler});const d=await restricted.newPage();await d.goto(base+'/admin-v239-stable.html');await d.waitForSelector('.nh7-rbac-shell');assert.equal(await d.locator('#nh7SermonLanguageV581').count(),0);assert.equal(rCalls.filter(x=>x.path.includes('sermon_classifications')).length,0);await restricted.close();
- console.log('PASS actual stable Admin: explicit owner-only directory; FA+EN / EN+HR suggestions never publish; per-language cover reuse/upload, cancel, one atomic save, verified publication, stale revision, School block, unknown label, restricted access, 3 mobile languages, no duplicate audio.');
+ console.log('PASS actual stable Admin: explicit owner-only directory; FA+EN / EN+HR suggestions never publish; per-language cover reuse/upload, cancel, one atomic save, verified publication, stale revision, School block, unknown label, restricted access, 3 mobile languages; exact draft field/filename isolation across locale/global render and records, no duplicate audio.');
 }finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});

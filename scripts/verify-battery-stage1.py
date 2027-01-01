@@ -114,9 +114,9 @@ subprocess.run(['node','scripts/verify-public-sermon-review.cjs'],check=True)
 
 # Public UI scope and independent browser regression are pinned; legacy guards still run.
 public_sermon_ui_hashes={
- 'js/nh7-admin-sermon-integrity-v421.js':'d77202d9bb39d89006471e41ef27128b45e50a58410a756c04220832ad70559d',
+ 'js/nh7-admin-sermon-integrity-v421.js':'baa054cbb9f55cf310b1d6279f75a48df4da485ca81dafcfc8a71f40f6240269',
  'js/nh7-admin-storage-orphan-guard-v510.js':'417ce44d07bc4d76c7b677c3f9139d6ec5970f6f4ebb0a8984968ddfc1c35039',
- 'scripts/verify-public-sermon-admin-browser.cjs':'59a7f517217ad23bcf6cdeb0a5b7a5ac186338f9a6e4d4b4484a187fff563e01',
+ 'scripts/verify-public-sermon-admin-browser.cjs':'8a12f26ffa8260a4caf96ee05e5c9865e5b6b699fcb8ddbcab8ad075623a7b95',
  'js/app.js':'7501084a0d481f05acc2f4c5c12794f3388c624541baa0ae75a37af4bffc867f',
  'js/nh7-access-bootstrap-v230.js':'76d9ff0ea33071dec379cf83d536443e0937cbef55bc643985da10244e29caa3',
  'js/nh7-audio-classic-v484.js':'a1423f06da57121965cfc2763780a8cbefb5e9cf1b6df990738150f272cbef59',
