@@ -499,3 +499,47 @@ begin
   );
 end;
 $function$;
+
+-- Archive isolation: no direct client access to closed-cycle activity, including
+-- legacy email and existing broad admin SELECT. Owner-only history RPC is unchanged.
+-- Fail closed if a client can directly resolve functions in the private schema.
+do $$ begin
+ if has_schema_privilege('authenticated','private','USAGE') or has_schema_privilege('anon','private','USAGE') then raise exception 'private_schema_client_usage';end if;
+ if (select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relname in ('school_progress','school_assignments','school_exam_attempts') and c.relrowsecurity and not c.relforcerowsecurity) <>3 then raise exception 'school_rls_baseline_required';end if;
+end $$;
+create function private.nh7_school_active_row_v581(p_uid uuid,p_email text,p_course text,p_cycle integer,p_lesson_code text)
+returns boolean language plpgsql stable security definer set search_path='' as $$
+declare row_owner uuid; row_course text;
+begin
+ if auth.uid() is null or p_cycle is null then return false;end if;
+ row_owner:=private.nh7_school_activity_owner_v580(p_uid,p_email);
+ if row_owner is null then return false;end if;
+ row_course:=case when p_lesson_code is null then p_course when p_lesson_code like 'course:%' then substr(p_lesson_code,8) else coalesce((select l.course_code from public.school_lessons l where l.lesson_code=p_lesson_code limit 1),'foundation_school') end;
+ return p_cycle=private.nh7_school_cycle_v580(row_owner,row_course);
+end $$;
+revoke all on function private.nh7_school_active_row_v581(uuid,text,text,integer,text) from public,anon,authenticated,service_role;
+-- RLS expressions resolve the function at DDL time. No private schema USAGE,
+-- base-table grant, public RPC, or privilege to access arbitrary rows is added.
+grant execute on function private.nh7_school_active_row_v581(uuid,text,text,integer,text) to authenticated;
+create policy nh7_school_active_cycle_client_v581 on public.school_progress as restrictive for all to authenticated
+ using(private.nh7_school_active_row_v581(user_id,user_email,null,school_cycle,lesson_code))
+ with check(private.nh7_school_active_row_v581(user_id,user_email,null,school_cycle,lesson_code));
+create policy nh7_school_active_cycle_client_v581 on public.school_assignments as restrictive for all to authenticated
+ using(private.nh7_school_active_row_v581(user_id,user_email,course_code,school_cycle,null))
+ with check(private.nh7_school_active_row_v581(user_id,user_email,course_code,school_cycle,null));
+create policy nh7_school_active_cycle_client_v581 on public.school_exam_attempts as restrictive for all to authenticated
+ using(private.nh7_school_active_row_v581(user_id,user_email,course_code,school_cycle,null))
+ with check(private.nh7_school_active_row_v581(user_id,user_email,course_code,school_cycle,null));
+create policy nh7_school_activity_no_anon_v581 on public.school_progress as restrictive for all to anon using(false) with check(false);
+create policy nh7_school_activity_no_anon_v581 on public.school_assignments as restrictive for all to anon using(false) with check(false);
+create policy nh7_school_activity_no_anon_v581 on public.school_exam_attempts as restrictive for all to anon using(false) with check(false);
+
+
+create or replace function public.nh7_school_class_exam_session_v350(p_class_key text)
+returns jsonb language sql stable security definer set search_path='' as $$select public.nh7_school_class_exam_session_v351(p_class_key)$$;
+create or replace function public.nh7_school_final_exam_session_v350(p_course_code text default 'foundation_school')
+returns jsonb language sql stable security definer set search_path='' as $$select public.nh7_school_final_exam_session_v351(p_course_code)$$;
+create or replace function public.nh7_school_path_state_v350()
+returns jsonb language sql stable security definer set search_path='' as $$select public.nh7_school_path_state_v351()$$;
+revoke all on function public.nh7_school_class_exam_session_v350(text),public.nh7_school_final_exam_session_v350(text),public.nh7_school_path_state_v350() from public,anon;
+grant execute on function public.nh7_school_class_exam_session_v350(text),public.nh7_school_final_exam_session_v350(text),public.nh7_school_path_state_v350() to authenticated;
