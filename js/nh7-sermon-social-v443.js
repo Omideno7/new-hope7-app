@@ -9,7 +9,7 @@ const E=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt
 const ses=()=>{try{return JSON.parse(localStorage.getItem(AUTH)||'null')}catch(_){return null}},tok=()=>ses()?.access_token||'',signed=()=>!!tok();
 async function rpc(n,p={},need=false){const t=tok();if(need&&!t)throw new Error('login_required');const r=await fetch(SB+'/rest/v1/rpc/'+n,{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+(t||KEY),'Content-Type':'application/json'},body:JSON.stringify(p),cache:'no-store'}),raw=await r.text();let d={};try{d=raw?JSON.parse(raw):{}}catch(_){d={message:raw}}if(!r.ok)throw new Error(d.message||d.error||raw||r.statusText);return Array.isArray(d)&&d.length===1?d[0]:d}
 function id(card){const x=String(card?.dataset?.sermonCard||'');return UUID.test(x)?x:''}
-function valid(card){return !!id(card)&&!card.classList.contains('school-audio-card')}
+function valid(card){return !!id(card)&&!card.classList.contains('school-audio-card')&&!card.hasAttribute('data-nh7-public-card581')}
 function title(card){
   const sid=id(card),mapped=window.__sermonMap?.[sid]||{};
   const key='title_'+lg();

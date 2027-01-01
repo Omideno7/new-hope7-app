@@ -1,7 +1,7 @@
 """Independent, exact current Stage 1 scope + behavior; no bypass of historical guards."""
 from pathlib import Path
 import subprocess,hashlib
-from battery_stage1_accepted_source import BASE,RUNTIME,READER,EXISTING,NEW,DATE_FIXTURES,SCHOOL_UI,RETRY_REVIEW,LIBRARY_ACL,SERMON_REVIEW,before_battery,battery_paths
+from battery_stage1_accepted_source import BASE,RUNTIME,READER,EXISTING,NEW,DATE_FIXTURES,SCHOOL_UI,PUBLIC_UI,RETRY_REVIEW,LIBRARY_ACL,SERMON_REVIEW,before_battery,battery_paths
 paths=set(subprocess.check_output(['git','diff','--name-only',BASE]).decode().splitlines())|set(subprocess.check_output(['git','ls-files','--others','--exclude-standard']).decode().splitlines())
 assert paths==battery_paths(),paths^battery_paths()
 def exact(p,pairs):
@@ -22,12 +22,15 @@ exact(RUNTIME,[
 # The frozen Batch4 guard is retained; only the scope projection and new independent test are added.
 p='scripts/batch4_accepted_source.py';s=before_battery(p).decode().replace('from functools import lru_cache','from functools import lru_cache\nif __package__:\n from .battery_stage1_accepted_source import prior_battery_bytes,battery_paths,RETRY_REVIEW,LIBRARY_ACL,SERMON_REVIEW\nelse:\n from battery_stage1_accepted_source import prior_battery_bytes,battery_paths,RETRY_REVIEW,LIBRARY_ACL,SERMON_REVIEW').replace('Path(p).read_bytes()','prior_battery_bytes(p)').replace("return set(verify4()['approved_paths'])","return set(verify4()['approved_paths'])|battery_paths()").replace("p.startswith(('js/','css/','supabase/'))}","p.startswith(('js/','css/','supabase/'))}|{RETRY_REVIEW,LIBRARY_ACL}|SERMON_REVIEW");assert Path(p).read_text()==s
 exact('scripts/verify-batch4-safety.py',[
- ('m=verify4();changed=',"from battery_stage1_accepted_source import battery_paths\nsubprocess.run(['python3','scripts/verify-battery-stage1.py'],check=True)\nm=verify4();changed="),
- ("assert changed==set(m['approved_paths']),changed^set(m['approved_paths'])","changed-=battery_paths()-set(m['approved_paths'])\nassert changed==set(m['approved_paths']),changed^set(m['approved_paths'])")
+ ('m=verify4();changed=',"from battery_stage1_accepted_source import battery_paths,prior_battery_bytes\nsubprocess.run(['python3','scripts/verify-battery-stage1.py'],check=True)\nm=verify4();changed="),
+ ("assert changed==set(m['approved_paths']),changed^set(m['approved_paths'])","changed-=battery_paths()-set(m['approved_paths'])\nassert changed==set(m['approved_paths']),changed^set(m['approved_paths'])"),
+ ("functions(Path('js/app.js').read_text())","functions(prior_battery_bytes('js/app.js').decode())"),
+ ('assert Path(p).read_text()==x\n# This one stale','x=x.replace("assert Path(\'scripts/school_accepted_source_v580.py\').read_text()==x",\'x=x.replace(\\\'from pathlib import Path\\\',\\\'from pathlib import Path\\\\nfrom battery_stage1_accepted_source import PUBLIC_UI,prior_battery_bytes\\\').replace("return names-(EXISTING|NEW_RUNTIME|NEW_BACKEND|BATCH3A_EXISTING|batch3a_additions()|set(contract3b()[\\\'files\\\']))","return names-(EXISTING|NEW_RUNTIME|NEW_BACKEND|BATCH3A_EXISTING|batch3a_additions()|set(contract3b()[\\\'files\\\']))-{p for p in names&PUBLIC_UI if prior_battery_bytes(p)==subprocess.check_output([\\\'git\\\',\\\'show\\\',base+\\\':\\\'+p])}")\\nassert Path(\\\'scripts/school_accepted_source_v580.py\\\').read_text()==x\')\nassert Path(p).read_text()==x\n# This one stale')
 ])
 assert DATE_FIXTURES=={'scripts/verify-batch1-browser.cjs','scripts/verify-batch2-browser.cjs','scripts/fixtures/wave6-user.cjs','scripts/verify-batch3b-browser.cjs','scripts/verify-performance-wave1-browser.cjs','scripts/verify-local-first-wave2-browser.cjs','scripts/verify-sermon-note-direction.cjs','scripts/verify-user-writing-direction.cjs','scripts/verify-profile-search-inbox-qa.cjs','scripts/fixtures/wave3-admin.cjs'}
-assert EXISTING==DATE_FIXTURES|SCHOOL_UI|{RUNTIME,READER,'scripts/verify-wave66-postgres.cjs','docs/RELEASE_ROADMAP_2026_2027_FA.md','scripts/batch4_accepted_source.py','scripts/verify-batch4-safety.py'}
-assert NEW=={'scripts/battery_stage1_accepted_source.py','scripts/verify-battery-stage1.cjs','scripts/verify-battery-stage1.py','scripts/verify-battery-reader.cjs','scripts/build-school-retry-policy.py','scripts/verify-school-retry-policy.cjs','supabase/review/school-progression-v580/retry-policy.sql',LIBRARY_ACL,'scripts/verify-school-assessment-restart.cjs','scripts/fixtures/school-legacy-live-v581.json','scripts/verify-public-sermon-review.cjs'}|SERMON_REVIEW
+assert PUBLIC_UI=={'js/app.js','js/nh7-access-bootstrap-v230.js','js/nh7-audio-classic-v484.js','js/nh7-global-search-direct-v562.js','js/nh7-protected-audio-gate-v316.js','js/nh7-sermon-social-v443.js'}
+assert EXISTING==DATE_FIXTURES|SCHOOL_UI|PUBLIC_UI|{RUNTIME,READER,'scripts/verify-wave66-postgres.cjs','docs/RELEASE_ROADMAP_2026_2027_FA.md','scripts/batch4_accepted_source.py','scripts/verify-batch4-safety.py','scripts/school_accepted_source_v580.py','scripts/verify-batch3b-safety.py','scripts/verify-wave8-safety.py'}
+assert NEW=={'scripts/battery_stage1_accepted_source.py','scripts/verify-battery-stage1.cjs','scripts/verify-battery-stage1.py','scripts/verify-battery-reader.cjs','scripts/build-school-retry-policy.py','scripts/verify-school-retry-policy.cjs','supabase/review/school-progression-v580/retry-policy.sql',LIBRARY_ACL,'scripts/verify-school-assessment-restart.cjs','scripts/fixtures/school-legacy-live-v581.json','scripts/verify-public-sermon-review.cjs','scripts/verify-public-sermon-browser.cjs'}|SERMON_REVIEW
 # Second narrow performance delta: retain all authority, openBook and server checks.
 exact(READER,[
  ('  catalogBusy=true;\n  try{','  catalogBusy=true;lastCatalog=Date.now();\n  try{'),
@@ -52,10 +55,11 @@ exact('scripts/verify-batch1-browser.cjs',[
  ("const ep=await ec.newPage();await f.ready(ep,base);","const ep=await ec.newPage();await ep.clock.setFixedTime(new Date('2026-10-18T12:00:00Z'));await f.ready(ep,base);")
 ])
 exact('scripts/verify-batch2-browser.cjs',[
+ ('}finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});',"}finally{await browser.close()}})().then(()=>require('node:child_process').execFileSync(process.execPath,['scripts/verify-public-sermon-browser.cjs',base],{stdio:'inherit'})).catch(e=>{console.error(e);process.exitCode=1});"),
  ("p=await ctx.newPage();await f.ready(p,base);","p=await ctx.newPage();await p.clock.setFixedTime(new Date('2026-10-18T12:00:00Z'));await f.ready(p,base);")
 ])
 for path in DATE_FIXTURES:subprocess.run(['node','--check',path],check=True)
-exact('scripts/fixtures/wave6-user.cjs',[('async function seed(ctx,uid=A){await ctx.addInitScript(({uid,session})=>{', 'async function seed(ctx,uid=A,{feastAcknowledged=true}={}){await ctx.addInitScript(({uid,session,feastAcknowledged,actors})=>{'), ("localStorage.setItem('nh7_lang','en')}window.__hidden=false;", "localStorage.setItem('nh7_lang','en')}\n // General synthetic UI/energy scenarios represent users who have already\n // acknowledged today's optional feast. Keep real clocks, timers and expiry.\n // Dedicated feast tests opt out and exercise the real modal.\n if(feastAcknowledged){const d=new Date(),day=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');for(const owner of actors){const key='nh7_feast_seen_v464:'+encodeURIComponent(owner)+':'+day;if(localStorage.getItem(key)!=='1')localStorage.setItem(key,'1')}}\n window.__hidden=false;"), ('},{uid,session:session(uid)})}', "},{uid,session:session(uid),feastAcknowledged,actors:[...new Set([A,B,uid,'guest'])]})}")])
+exact('scripts/fixtures/wave6-user.cjs',[("if(u.pathname.includes('/auth/'))data=session(uid||A);","// Old backend fixtures explicitly advertise the new public contract as absent.\nif(name==='nh7_public_sermon_catalog_v581')return route.fulfill(state.publicSermons?await state.publicSermons(body,req.headers()):{status:404,json:{code:'PGRST202',message:'Could not find function nh7_public_sermon_catalog_v581 in schema cache'}});\nif(name==='nh7-public-sermon-sign-v581')return route.fulfill(state.publicSermonSign?await state.publicSermonSign(body,req.headers()):{status:404,json:{code:'not_found'}});\nif(u.pathname.includes('/auth/'))data=session(uid||A);"),('async function seed(ctx,uid=A){await ctx.addInitScript(({uid,session})=>{', 'async function seed(ctx,uid=A,{feastAcknowledged=true}={}){await ctx.addInitScript(({uid,session,feastAcknowledged,actors})=>{'), ("localStorage.setItem('nh7_lang','en')}window.__hidden=false;", "localStorage.setItem('nh7_lang','en')}\n // General synthetic UI/energy scenarios represent users who have already\n // acknowledged today's optional feast. Keep real clocks, timers and expiry.\n // Dedicated feast tests opt out and exercise the real modal.\n if(feastAcknowledged){const d=new Date(),day=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');for(const owner of actors){const key='nh7_feast_seen_v464:'+encodeURIComponent(owner)+':'+day;if(localStorage.getItem(key)!=='1')localStorage.setItem(key,'1')}}\n window.__hidden=false;"), ('},{uid,session:session(uid)})}', "},{uid,session:session(uid),feastAcknowledged,actors:[...new Set([A,B,uid,'guest'])]})}")])
 exact('scripts/verify-batch3b-browser.cjs',[('await f.seed(c);await c.addInitScript(uid=>', 'await f.seed(c,f.A,{feastAcknowledged:false});await c.addInitScript(uid=>'), ('assert.ok(!api.calls.some(x=>/calendar|analytics|listening_session/.test(x.name)));await c.close();', "assert.ok(!api.calls.some(x=>/calendar|analytics|listening_session/.test(x.name)));\n// Actual first-of-year modal remains enabled and dismissible (no fixture pre-acknowledgment).\nawait p.clock.setFixedTime(new Date('2027-01-01T12:00:00Z'));await p.evaluate(()=>{NH7_NAVIGATE('home');document.activeElement?.blur();NH7_CELEBRATIONS_V464.run()});await p.waitForSelector('.nh7-celebration-dialog464');assert.equal(await p.evaluate(()=>NH7_CELEBRATIONS_V464.eventFor().id),'holy_name');assert.equal(await p.locator('.nh7-celebration-dialog464 h2').innerText(),await p.evaluate(()=>NH7_CELEBRATIONS_V464.eventFor().title));assert.equal(await p.locator('#appShell').evaluate(e=>e.inert),true);await p.locator('.nh7-celebration-close464').click();assert.equal(await p.locator('#appShell').evaluate(e=>e.inert),false);await p.evaluate(()=>NH7_CELEBRATIONS_V464.run());assert.equal(await p.locator('.nh7-celebration-modal464').count(),0,'January 1 acknowledgment is once per actor/day');await c.close();")])
 print('PASS exact date-only browser-fixture stabilization: all assertions preserved, explicit January 1 calendar coverage added.')
 
@@ -100,10 +104,28 @@ assert hashlib.md5(activated_sql.encode()).hexdigest()=='cfb752d43564da207283fd0
 assert hashlib.sha256(activated_sql.encode()).hexdigest()=='5052f80873ffdf862589086a8f96957a597b9d3e59885477e219a402e01b0a6f'
 assert SERMON_REVIEW=={'supabase/review/sermon-public-v581/index.ts', 'supabase/review/sermon-public-v581/catalog-contract.sql', 'supabase/review/sermon-public-v581/guest-sign.mjs'}
 public_sermon_review_hashes={
- 'supabase/review/sermon-public-v581/catalog-contract.sql':'44ca7633d19ab2419d714bf397c4fec13a5ffd96e932f9e7bf552a0bc7d178df',
+ 'supabase/review/sermon-public-v581/catalog-contract.sql':'5708323164c5666fe9d428e7bf962bf539e92f3052f4a3ca8c7bb105a7fdbc2a',
  'supabase/review/sermon-public-v581/guest-sign.mjs':'cd406291f99b31db15e02219897eeaf8822559f3a00d09b72f29b9e210d5b013',
  'supabase/review/sermon-public-v581/index.ts':'40098e5fcb2b119acbb9bb4703d01e9a555f0f6eb7c5defc96e3f979b58fedda',
- 'scripts/verify-public-sermon-review.cjs':'024d1b23bc7aa8555d708cbe276ec1b5b0ea546f15e1e5c2c333af7b004736c6',
+ 'scripts/verify-public-sermon-review.cjs':'886aeb3a51215c0242fd35cad2933ba4c04af7e15e57ed7d6edbe07ff324ab0d',
 }
 for p,digest in public_sermon_review_hashes.items():assert hashlib.sha256(Path(p).read_bytes()).hexdigest()==digest,p
 subprocess.run(['node','scripts/verify-public-sermon-review.cjs'],check=True)
+
+# Public UI scope and independent browser regression are pinned; legacy guards still run.
+public_sermon_ui_hashes={
+ 'js/app.js':'7501084a0d481f05acc2f4c5c12794f3388c624541baa0ae75a37af4bffc867f',
+ 'js/nh7-access-bootstrap-v230.js':'76d9ff0ea33071dec379cf83d536443e0937cbef55bc643985da10244e29caa3',
+ 'js/nh7-audio-classic-v484.js':'a1423f06da57121965cfc2763780a8cbefb5e9cf1b6df990738150f272cbef59',
+ 'js/nh7-global-search-direct-v562.js':'2212e170f98d6f904ace0df94d6d8a686a97e109db6be8164f2bed6109518463',
+ 'js/nh7-protected-audio-gate-v316.js':'479dafc884ea35efa9fca19bd8326085fdedbae7259a4080cbb619bfabc1375f',
+ 'js/nh7-sermon-social-v443.js':'a453f0cb7c2e3f7c23d2ab17b587c7911e4c6795592e77febb7e65cbda44ac98',
+ 'scripts/verify-public-sermon-browser.cjs':'29fcecb963248d2290e85b95b1a95b7c2b10bb802dcefb9cb03380df808ccd8e',
+}
+for p,digest in public_sermon_ui_hashes.items():
+ assert hashlib.sha256(Path(p).read_bytes()).hexdigest()==digest,p
+ subprocess.run(['node','--check',p],check=True)
+
+for p,digest in {'scripts/school_accepted_source_v580.py': '7308ced829505e0a2af5efef6eec5195be67cb049921303faada57ba545f7669', 'scripts/verify-batch3b-safety.py': '642ae5a4a3ba6b1da8af20bc97f54c6d5439f9a13a24f3cdad05e39519ff2e01'}.items():assert hashlib.sha256(Path(p).read_bytes()).hexdigest()==digest,p
+
+exact('scripts/verify-wave8-safety.py',[("from pathlib import Path","from pathlib import Path\nfrom battery_stage1_accepted_source import prior_battery_bytes"),("assert Path(path).read_bytes()==subprocess.check_output(['git','show',BASE+':'+path])","assert prior_battery_bytes(path)==subprocess.check_output(['git','show',BASE+':'+path])")])

@@ -127,15 +127,15 @@ grant execute on function public.nh7_admin_sermon_classifications_v581(integer,i
 -- Guest and signed-in people see only explicitly approved recordings in the selected
 -- language; translated titles are not evidence of recording language. No audio path,
 -- tokens, owner identity, private data or other URLs in the response.
-create function public.nh7_public_sermon_catalog_v581(p_language text,p_limit integer default 30,p_category uuid default null,p_query text default null,p_after_sort integer default null,p_after_at timestamptz default null,p_after_id uuid default null)
+create function public.nh7_public_sermon_catalog_v581(p_language text,p_limit integer default 30,p_category uuid default null,p_query text default null,p_after_sort integer default null,p_after_at timestamptz default null,p_after_id uuid default null,p_sermon_id uuid default null)
 returns jsonb language plpgsql stable security definer set search_path='' as $$
-declare page_size integer:=least(60,greatest(1,coalesce(p_limit,30))); result jsonb; next_cursor jsonb;
+declare page_size integer:=least(60,greatest(1,coalesce(p_limit,30))); result jsonb; next_cursor jsonb; categories jsonb;
 begin
  if p_language is null or p_language not in('fa','en','hr') then raise exception 'invalid_sermon_language';end if;
  if length(coalesce(p_query,''))>100 or (num_nonnulls(p_after_sort,p_after_at,p_after_id) not in(0,3)) then raise exception 'invalid_sermon_filter';end if;
  with matches as (
   select v.* from private.nh7_public_sermon_eligible_v581 v
-  where v.audio_language=p_language and (p_category is null or v.category_id=p_category)
+  where v.audio_language=p_language and (p_category is null or v.category_id=p_category) and (p_sermon_id is null or v.id=p_sermon_id)
     and (nullif(btrim(p_query),'') is null or strpos(lower(coalesce(v.title,'')),lower(btrim(p_query)))>0)
     and (p_after_id is null or v.sort_order>p_after_sort or (v.sort_order=p_after_sort and (v.published_at<p_after_at or (v.published_at=p_after_at and v.id>p_after_id))))
   order by v.sort_order,v.published_at desc,v.id limit page_size+1
@@ -143,10 +143,11 @@ begin
  select coalesce((select jsonb_agg(jsonb_build_object('id',id,'category_id',category_id,'category_name',category_name,'audio_language',audio_language,'title',title,'description',description,'cover_url',cover_url,'duration_seconds',duration_seconds,'duration_minutes',duration_minutes,'sort_order',sort_order,'published_at',published_at) order by sort_order,published_at desc,id) from page),'[]'::jsonb),
  case when (select count(*) from matches)>page_size then (select jsonb_build_object('sort',sort_order,'at',published_at,'id',id) from page order by sort_order desc,published_at,id desc limit 1) else null end
  into result,next_cursor;
- return jsonb_build_object('contract',581,'language',p_language,'items',result,'next_cursor',next_cursor);
+ select coalesce(jsonb_agg(jsonb_build_object('id',id,'name',name) order by name,id),'[]'::jsonb) into categories from (select distinct v.category_id id,v.category_name name from private.nh7_public_sermon_eligible_v581 v where v.audio_language=p_language and v.category_id is not null order by name,id limit 100) c;
+ return jsonb_build_object('contract',581,'language',p_language,'items',result,'categories',categories,'next_cursor',next_cursor);
 end $$;
-revoke all on function public.nh7_public_sermon_catalog_v581(text,integer,uuid,text,integer,timestamptz,uuid) from public,anon,authenticated,service_role;
-grant execute on function public.nh7_public_sermon_catalog_v581(text,integer,uuid,text,integer,timestamptz,uuid) to anon,authenticated;
+revoke all on function public.nh7_public_sermon_catalog_v581(text,integer,uuid,text,integer,timestamptz,uuid,uuid) from public,anon,authenticated,service_role;
+grant execute on function public.nh7_public_sermon_catalog_v581(text,integer,uuid,text,integer,timestamptz,uuid,uuid) to anon,authenticated;
 
 -- Server-side signer RPC. The caller cannot supply a path or bucket. Only the exact
 -- currently-approved recording id/language resolves to one object; no session required

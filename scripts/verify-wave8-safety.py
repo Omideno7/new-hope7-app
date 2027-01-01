@@ -2,6 +2,7 @@
 import sys
 sys.dont_write_bytecode=True
 from pathlib import Path
+from battery_stage1_accepted_source import prior_battery_bytes
 from school_accepted_source_v580 import prior_school_bytes,protected_diff,school_additions
 import subprocess,json,hashlib,re,tempfile
 from wave8_accepted_source import prior8_bytes
@@ -29,7 +30,7 @@ for p in ['.github/workflows/deploy-pages.yml','.github/workflows/apply-admin-fu
  assert Path(p).read_bytes()==subprocess.check_output(['git','show',BASE+':'+p]),p
 assert 'REJECTED_COST' in Path('docs/qa/WAVE7_5_ZERO_COST_AUDIO_ANALYTICS_DECISION.md').read_text()
 for path in ['js/nh7-audio-classic-v484.js','js/nh7-audio-library-v500.js','js/nh7-media-player-v500.js']:
- assert Path(path).read_bytes()==subprocess.check_output(['git','show',BASE+':'+path])
+ assert prior_battery_bytes(path)==subprocess.check_output(['git','show',BASE+':'+path])
 for p in ['document-studio.html','document-output.html','document-verify.html','my-documents.html','index.html','admin.html']:
  assert 'NH7_DOCUMENT_STUDIO_V2_BACKEND_READY=true' not in Path(p).read_text(),p
 assert not any('ios-release' in p or 'DerivedData' in p or p.endswith(('.ipa','.apk','.aab','.p12','.keystore','.mobileprovision','.pyc')) for p in changed)

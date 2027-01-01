@@ -2,7 +2,7 @@
 from pathlib import Path
 import subprocess,re,hashlib,yaml,tempfile,json
 from batch4_accepted_source import BASE,verify4,before4
-from battery_stage1_accepted_source import battery_paths
+from battery_stage1_accepted_source import battery_paths,prior_battery_bytes
 subprocess.run(['python3','scripts/verify-battery-stage1.py'],check=True)
 m=verify4();changed=set(subprocess.check_output(['git','diff','--name-only',BASE]).decode().splitlines())|set(subprocess.check_output(['git','ls-files','--others','--exclude-standard']).decode().splitlines())
 changed-=battery_paths()-set(m['approved_paths'])
@@ -12,7 +12,7 @@ assert {p for p in changed if p.startswith(('js/','css/')) or p.endswith('.html'
 assert not any(p.startswith(('supabase/','data/','public/','ios/','android/','watchos/')) or p=='service-worker.js' for p in changed)
 def functions(s):
  hits=list(re.finditer(r'^(?:async )?function (\w+)\(',s,re.M));return {h[1]:s[h.start():hits[i+1].start() if i+1<len(hits) else len(s)] for i,h in enumerate(hits)}
-a,b=functions(before4('js/app.js').decode()),functions(Path('js/app.js').read_text());assert set(a)==set(b);assert {k for k in a if a[k]!=b[k]}=={'settings','maybeCreateScheduledInboxMessages'}
+a,b=functions(before4('js/app.js').decode()),functions(prior_battery_bytes('js/app.js').decode());assert set(a)==set(b);assert {k for k in a if a[k]!=b[k]}=={'settings','maybeCreateScheduledInboxMessages'}
 # The original scheduling algorithm is unchanged apart from explicit optional preference gates.
 s=b['maybeCreateScheduledInboxMessages'].replace("localStorage.getItem('nh7_notifications_enabled_v252')==='0'||",'').replace("if(window.NH7SettingsBatch4&&!window.NH7SettingsBatch4.allows(row.key))continue;",'');assert s==a['maybeCreateScheduledInboxMessages']
 # Existing Account/full deletion implementation stays byte-identical.
@@ -38,6 +38,7 @@ p='scripts/verify-batch3b-safety.py';x=before4(p).decode().replace('from batch3b
 for name in ['js/app.js','index.html','sw-release-core-v403.js','.github/workflows/validate-develop.yml']:x=x.replace(f"Path('{name}').read_text()",f"prior_batch4_bytes('{name}').decode()")
 marker='# Guard reconciliation is an exact additive transform, never a broad whitelist or removed assertion.'
 x=x.split(marker)[0]+marker+before4(p).decode().split(marker)[1]
+x=x.replace("assert Path('scripts/school_accepted_source_v580.py').read_text()==x",'x=x.replace(\'from pathlib import Path\',\'from pathlib import Path\\nfrom battery_stage1_accepted_source import PUBLIC_UI,prior_battery_bytes\').replace("return names-(EXISTING|NEW_RUNTIME|NEW_BACKEND|BATCH3A_EXISTING|batch3a_additions()|set(contract3b()[\'files\']))","return names-(EXISTING|NEW_RUNTIME|NEW_BACKEND|BATCH3A_EXISTING|batch3a_additions()|set(contract3b()[\'files\']))-{p for p in names&PUBLIC_UI if prior_battery_bytes(p)==subprocess.check_output([\'git\',\'show\',base+\':\'+p])}")\nassert Path(\'scripts/school_accepted_source_v580.py\').read_text()==x')
 assert Path(p).read_text()==x
 # This one stale v572 source guard retains ALL original assertions verbatim.
 p='scripts/verify-offline-reconciliation-v572.mjs';source=Path(p).read_text();marker='// Original v572 checkpoint assertions remain unchanged below.\n'

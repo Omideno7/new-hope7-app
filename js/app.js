@@ -2115,6 +2115,7 @@ function nh7MountAudioEnhancementsV446(){
 
 async function audio(params={}){
   const routeViewTicketWave6=routeTicketWave6();
+  if(window.NH7PublicSermonsV581&&await window.NH7PublicSermonsV581.render({params,language:state.lang,view,check:()=>routeCheckWave6(routeViewTicketWave6),navigate}))return;routeCheckWave6(routeViewTicketWave6);
   if(!await nh7RequireSchoolAccessV223(tr('audio')))return;routeCheckWave6(routeViewTicketWave6);
   let categories=[],sermons=[];
   const cached=nh7ReadAudioCatalogCacheV446();

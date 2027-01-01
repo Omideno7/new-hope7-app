@@ -29,6 +29,7 @@ function ensureStyle(){
 }
 
 function audioCatalog(){
+  if(window.NH7PublicSermonsV581?.active())return window.NH7PublicSermonsV581.snapshot(lang());
   const actor=window.NH7UserContextWave6.identity();if(!actor.uid)return{categories:[],sermons:[]};
   for(const [store,key] of [[sessionStorage,'nh7_audio_catalog_cache_v446'],[localStorage,'nh7_audio_catalog_cache_v470']]){
     try{const d=JSON.parse(store.getItem(key)||'null');if(d?.sermons?.length&&(!d.uid||d.uid===actor.uid)&&(!d.user_id||d.user_id===actor.uid))return{...d,sermons:d.sermons.filter(x=>x.is_published!==false&&x.is_active!==false&&(!x.owner_uid||x.owner_uid===actor.uid))}}catch(_){}
