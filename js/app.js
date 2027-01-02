@@ -1455,30 +1455,44 @@ async function calendarDailyV583(kind,params,ticket){
  const controller=new AbortController();dailyAbortV583=controller;
  const today=api.localDate();let date=typeof params.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(params.date)?params.date:today;
  try{api.position('word',date,null)}catch{date=today}
- const button=(label,d,disabled=false)=>`<button type="button" class="secondary-btn" data-go="daily" data-params='${html(JSON.stringify({tab:kind,date:d}))}' ${disabled?'disabled':''}>${html(label)}</button>`;
- const failure=()=>({markup:card(kind==='word'?tr('dailyWord'):tr('faithProclamation'),'<p role="status">'+html(l223('پیام این روز در دسترس نیست. دوباره تلاش کنید.','The message for this date is unavailable. Try again.','Poruka za ovaj datum nije dostupna. Pokušajte ponovno.'))+'</p>'+button(l223('تلاش دوباره','Try again','Pokušaj ponovno'),date))});
+ const saved=params.saved===true, savedKey=saved&&typeof params.copy==='string'?params.copy:null;
+ const heading=kind==='word'?tr('dailyWord'):tr('faithProclamation');
+ const labelSaved=l223('نسخه‌های ذخیره‌شده','Saved copies','Spremljena izdanja');
+ const link=(label,p,disabled=false)=>`<button type="button" class="secondary-btn" data-go="daily" data-params='${html(JSON.stringify({tab:kind,...p}))}' ${disabled?'disabled':''}>${html(label)}</button>`;
+ const button=(label,d,disabled=false)=>link(label,{date:d,...(saved?{saved:true,copy:savedKey}:{})},disabled);
+ const savedLink=link(labelSaved,{saved:true,date});
+ const onlineLink=link(l223('نسخهٔ آنلاین','Online edition','Internetsko izdanje'),{date});
+ const offlineNotice=l223('نسخهٔ ذخیره‌شده روی این دستگاه؛ ممکن است نسخهٔ آنلاین جدیدتر باشد.','Copy saved on this device; a newer online edition may exist.','Kopija na ovom uređaju; novije internetsko izdanje može postojati.');
+ const failure=()=>({markup:card(heading,'<p role="status">'+html(l223('پیام این روز در دسترس نیست. دوباره تلاش کنید.','The message for this date is unavailable. Try again.','Poruka za ovaj datum nije dostupna. Pokušajte ponovno.'))+'</p>'+button(l223('تلاش دوباره','Try again','Pokušaj ponovno'),date)+(saved?onlineLink:savedLink))});
  try{
-  let row=await api.read(kind,state.lang,date,{signal:controller.signal});routeCheckWave6(ticket);
+  let mod=null;
+  if(saved){
+   mod=await import('./nh7-daily-source-reader-v583.mjs');routeCheckWave6(ticket);
+   if(!savedKey){
+    const rows=await mod.savedDailyList(kind,state.lang);routeCheckWave6(ticket);
+    return {savedList:true,kind,date,markup:card(labelSaved,'<p>'+html(offlineNotice)+'</p>'+onlineLink+rows.map(m=>'<section class="notice"><p>'+html(localNum((m.bytes/1048576).toFixed(1))+' '+l223('مگابایت','MB','MB')+' · '+m.sha.slice(0,12))+'</p>'+(m.damaged?'<p role="status">'+html(l223('نسخهٔ آسیب‌دیده؛ حذف و دانلود دوباره لازم است.','Damaged copy; remove it and download again.','Oštećeno izdanje; uklonite ga i preuzmite ponovno.'))+'</p>':link(l223('مطالعه','Read','Čitaj'),{saved:true,copy:m.key,date}))+'<button type="button" class="secondary-btn" data-daily-remove583="'+html(m.key)+'">'+html(l223('حذف از دستگاه','Remove from device','Ukloni s uređaja'))+'</button></section>').join('')+(rows.length?'':'<p role="status">'+html(l223('نسخه‌ای برای این زبان ذخیره نشده است.','No saved copy for this language.','Nema spremljenog izdanja za ovaj jezik.'))+'</p>')+'<p role="status" data-daily-saved-status583></p>')};
+   }
+  }
+  let row=saved?await mod.savedDailyRow(savedKey,kind,state.lang,date):await api.read(kind,state.lang,date,{signal:controller.signal});routeCheckWave6(ticket);
   if(row===null)return null; // Only an absent or not-yet-configured series before activation.
   // Legacy notification links with day numbers choose the day in the current calendar/cycle.
   const day=Number(params.day);
-  if(row.status==='ready'&&!params.date&&Number.isInteger(day)&&day>=1&&day<=row.position.total&&day!==row.position.day){
+  if(!saved&&row.status==='ready'&&!params.date&&Number.isInteger(day)&&day>=1&&day<=row.position.total&&day!==row.position.day){
    if(kind==='word'){const d=new Date(Date.UTC(2021,0,day));date=today.slice(0,4)+d.toISOString().slice(4,10)}
    else date=shiftDailyV583(date,day-row.position.day);
    row=await api.read(kind,state.lang,date,{signal:controller.signal});routeCheckWave6(ticket);
    if(!row)return failure();
   }
-  const heading=kind==='word'?tr('dailyWord'):tr('faithProclamation');
   const label=new Intl.DateTimeFormat(({fa:'fa-IR',en:'en-GB',hr:'hr-HR'}[state.lang]||'en-GB')+'-u-ca-gregory',{weekday:'long',year:'numeric',month:'long',day:'numeric',timeZone:'UTC'}).format(new Date(date+'T00:00:00Z'));
   const prev=shiftDailyV583(date,-1),next=shiftDailyV583(date,1);
   const nav='<div class="button-row daily-nav">'+button(tr('previousDay'),prev,prev<'2020-01-01'||(kind==='faith'&&row.anchor&&prev<row.anchor))+button(tr('today'),today)+button(tr('nextDay'),next,next>'2100-12-31')+'</div>';
-  if(row.status==='not_started')return {markup:nav+card(heading,'<p role="status">'+html(l223('چرخهٔ اعلان ایمان هنوز آغاز نشده است.','The faith proclamation cycle has not started yet.','Ciklus proglasa vjere još nije započeo.'))+'</p>')};
+  if(row.status==='not_started')return {markup:nav+card(heading,'<p role="status">'+html(l223('چرخهٔ اعلان ایمان هنوز آغاز نشده است.','The faith proclamation cycle has not started yet.','Ciklus proglasa vjere još nije započeo.'))+'</p>'+(saved?link(labelSaved,{saved:true,date})+onlineLink:savedLink))};
   const key='nh7_daily_done_v583:'+row.kind+':'+row.language+':'+row.version+':'+row.position.cycle+':'+row.position.day;
   const done=localStorage.getItem(key)==='1';
-  return {row,markup:nav+card(heading,'<time datetime="'+html(date)+'">'+html(label)+'</time><p><span class="badge" data-daily-position583>'+html(tr('day')+' '+localNum(row.position.day)+' / '+localNum(row.position.total))+'</span></p><p class="muted">'+html(l223('متن و دعای اصلی بدون تغییر در نسخهٔ تصویری.','Original text and prayer preserved in the visual edition.','Izvorni tekst i molitva očuvani u vizualnom izdanju.'))+'</p><div class="button-row"><button type="button" class="primary-btn" data-daily-read583>'+html(l223('مطالعهٔ پیام','Read message','Čitaj poruku'))+'</button><button type="button" class="secondary-btn" data-daily-zoom583 hidden style="display:none">'+html(l223('بزرگ‌نمایی','Zoom','Povećaj'))+'</button></div><p role="status" data-daily-status583></p><div data-daily-pages583 style="overflow:auto;max-width:100%;border-radius:8px"></div><button type="button" class="secondary-btn" data-daily-done583 hidden style="display:none">'+html(done?tr('dailyCompleted'):tr('completeDay'))+'</button>','nh7-daily583')};
+  return {row,savedKey,markup:nav+card(heading,'<time datetime="'+html(date)+'">'+html(label)+'</time><p><span class="badge" data-daily-position583>'+html(tr('day')+' '+localNum(row.position.day)+' / '+localNum(row.position.total))+'</span></p><p class="muted">'+html(saved?offlineNotice:l223('متن و دعای اصلی بدون تغییر در نسخهٔ تصویری.','Original text and prayer preserved in the visual edition.','Izvorni tekst i molitva očuvani u vizualnom izdanju.'))+'</p><div class="button-row"><button type="button" class="primary-btn" data-daily-read583>'+html(l223('مطالعهٔ پیام','Read message','Čitaj poruku'))+'</button><button type="button" class="secondary-btn" data-daily-zoom583 hidden style="display:none">'+html(l223('بزرگ‌نمایی','Zoom','Povećaj'))+'</button></div><div class="button-row">'+(saved?link(labelSaved,{saved:true,date})+onlineLink:savedLink+'<button type="button" class="secondary-btn" data-daily-save583>'+html(l223('ذخیرهٔ همه برای آفلاین','Save all for offline','Spremi sve za offline'))+'</button>')+'</div><p role="status" data-daily-status583></p><div data-daily-pages583 style="overflow:auto;max-width:100%;border-radius:8px"></div><button type="button" class="secondary-btn" data-daily-done583 hidden style="display:none">'+html(done?tr('dailyCompleted'):tr('completeDay'))+'</button>','nh7-daily583')};
  }catch(e){routeCheckWave6(ticket);return failure()}
 }
-function bindDailyReaderV583(row,ticket){
+function bindDailyReaderV583(row,ticket,savedKey){
  const host=view.querySelector('.nh7-daily583'),read=host?.querySelector('[data-daily-read583]'),target=host?.querySelector('[data-daily-pages583]'),status=host?.querySelector('[data-daily-status583]'),zoom=host?.querySelector('[data-daily-zoom583]'),done=host?.querySelector('[data-daily-done583]'),controller=dailyAbortV583;
  const current=()=>{try{routeCheckWave6(ticket);return !!host?.isConnected&&!controller?.signal.aborted}catch{return false}};
  if(!read||!target||!status||!zoom||!done||!controller)return;
@@ -1487,7 +1501,8 @@ function bindDailyReaderV583(row,ticket){
   if(busy||!current())return;busy=true;read.disabled=true;status.textContent=l223('در حال آماده‌سازی متن…','Preparing the text…','Priprema teksta…');
   try{
    const mod=await import('./nh7-daily-source-reader-v583.mjs');if(!current())return;
-   const canvases=await mod.renderSource(row,{signal:controller.signal});
+   const localBytes=savedKey?await mod.savedDailyBytes(savedKey,row,{signal:controller.signal}):undefined;
+   const canvases=await mod.renderSource(row,{signal:controller.signal,localBytes});
    if(!current()){mod.disposeCanvases(canvases);return}
    dailyCanvasesV583=canvases;
    canvases.forEach((c,i)=>c.setAttribute('aria-label',l223('صفحهٔ تصویری','Visual page','Vizualna stranica')+' '+localNum(i+1)));
@@ -1495,8 +1510,26 @@ function bindDailyReaderV583(row,ticket){
   }catch(e){if(current()){status.textContent=l223('متن اصلی در دسترس نیست؛ دوباره تلاش کنید.','The original text is unavailable; try again.','Izvorni tekst nije dostupan; pokušajte ponovno.');read.disabled=false}}
   finally{busy=false}
  };
+ const save=host.querySelector('[data-daily-save583]');
+ if(save)save.onclick=async()=>{
+  if(busy||!current())return;busy=true;save.disabled=true;const wasDisabled=read.disabled;read.disabled=true;
+  status.textContent=l223('در حال ذخیرهٔ مجموعه…','Saving the collection…','Spremanje zbirke…');
+  try{const mod=await import('./nh7-daily-source-reader-v583.mjs');if(!current())return;await mod.saveDailyOffline(row,{signal:controller.signal});if(current())status.textContent=l223('مجموعه ذخیره شد. از نسخه‌های ذخیره‌شده باز کنید.','Collection saved. Open it from Saved copies.','Zbirka je spremljena. Otvorite je iz spremljenih izdanja.')}
+  catch(e){if(current())status.textContent=e?.message==='daily_storage_capacity'?l223('ظرفیت پر است؛ ابتدا یک نسخهٔ ذخیره‌شده را حذف کنید.','Storage is full. Remove one saved copy first.','Pohrana je puna. Najprije uklonite spremljeno izdanje.'):l223('ذخیره ممکن نشد؛ دوباره تلاش کنید.','Could not save. Try again.','Spremanje nije uspjelo. Pokušajte ponovno.')}
+  finally{busy=false;if(current()){save.disabled=false;read.disabled=wasDisabled}}
+ };
  zoom.onclick=()=>{if(!current())return;large=!large;for(const c of dailyCanvasesV583){c.style.width=large?'160%':'100%';c.style.maxWidth=large?'none':'720px'}zoom.textContent=large?l223('اندازهٔ عادی','Normal size','Normalna veličina'):l223('بزرگ‌نمایی','Zoom','Povećaj')};
  done.onclick=()=>{if(!current()||!dailyCanvasesV583.length)return;const key='nh7_daily_done_v583:'+row.kind+':'+row.language+':'+row.version+':'+row.position.cycle+':'+row.position.day;if(localStorage.getItem(key)!=='1'){localStorage.setItem(key,'1');saveProgressCloud(key,{done:true,at:new Date().toISOString()}).catch(console.warn);addPoints(3,'daily_1')}done.textContent=tr('dailyCompleted')};
+}
+
+function bindDailySavedV583(calendar,ticket){
+ const controller=dailyAbortV583,language=state.lang;
+ for(const button of view.querySelectorAll('[data-daily-remove583]'))button.onclick=async()=>{
+  try{routeCheckWave6(ticket);if(controller?.signal.aborted||button.disabled)return;
+   if(!confirm(l223('این نسخه فقط از این دستگاه حذف شود؟','Remove this copy from this device only?','Ukloniti ovo izdanje samo s ovog uređaja?')))return;
+   button.disabled=true;const mod=await import('./nh7-daily-source-reader-v583.mjs');routeCheckWave6(ticket);await mod.removeDailyOffline(button.dataset.dailyRemove583,calendar.kind,language);routeCheckWave6(ticket);navigate('daily',{tab:calendar.kind,date:calendar.date,saved:true},true);
+  }catch(_){try{routeCheckWave6(ticket);button.disabled=false;const status=view.querySelector('[data-daily-saved-status583]');if(status)status.textContent=l223('حذف ممکن نشد.','Could not remove.','Uklanjanje nije uspjelo.')}catch(_){}}
+ };
 }
 
 async function fetchDynamicDailyItem(contentType,day){
@@ -1526,7 +1559,7 @@ async function daily(params={}){
   if(!calendar&&state.dailyTab==='faith') out += await renderDailyType('data/daily/faith_proclamations_365.json','proclamation',null,'faith',null,params);
   if(state.dailyTab==='juice') out += await renderDailyType('data/daily/daily_juice_365.json','message','prayer','juice','actionStep',params);
   if(state.dailyTab==='gratitude') out += await renderGratitude();
-  routeCheckWave6(routeViewTicketWave6);view.innerHTML=out;if(calendar?.row)bindDailyReaderV583(calendar.row,routeViewTicketWave6);
+  routeCheckWave6(routeViewTicketWave6);view.innerHTML=out;if(calendar?.row)bindDailyReaderV583(calendar.row,routeViewTicketWave6,calendar.savedKey);if(calendar?.savedList)bindDailySavedV583(calendar,routeViewTicketWave6);
 }
 async function renderDailyType(path, mainKey, prayerKey, type, extraKey, params={}){
   const routeViewTicketWave6=routeTicketWave6();
@@ -3134,7 +3167,7 @@ function bindDynamic(){
   refreshOfflineButtons().catch(()=>{});
   $$('.reader-verse').forEach(el=>{el.onclick=e=>{if(e.target.closest('button,textarea,input,a,.verse-tools,.verse-note-box'))return;const was=el.classList.contains('verse-selected');$$('.reader-verse.verse-selected').forEach(v=>{v.classList.remove('verse-selected');v.querySelector('.verse-tools')?.classList.add('hidden');v.querySelector('.verse-note-box')?.classList.add('hidden')});if(!was){el.classList.add('verse-selected');el.querySelector('.verse-tools')?.classList.remove('hidden')}};el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();el.click()}}});
   $$('.verse-tools,.verse-note-box').forEach(el=>el.onclick=e=>e.stopPropagation());
-  $$('[data-dailytab]').forEach(el=>el.onclick=()=>{ state.dailyTab=el.dataset.dailytab; navigate('daily',{...state.params,tab:state.dailyTab},true); });
+  $$('[data-dailytab]').forEach(el=>el.onclick=()=>{ state.dailyTab=el.dataset.dailytab; navigate('daily',{...state.params,tab:state.dailyTab,...(state.params.saved===true?{copy:null}: {})},true); });
   $$('[data-save-note]').forEach(el=>el.onclick=()=>{ const content=el.previousElementSibling?.value||''; localStorage.setItem('nh7_note_'+el.dataset.saveNote, content); saveNoteCloud('note_'+el.dataset.saveNote, content).catch(console.warn); el.textContent=tr('saved'); });
   $$('[data-bookmark]').forEach(el=>el.onclick=()=>{if((window.NH7BibleBatchV230?.selected?.size||0)>1)return;let arr=[];try{arr=JSON.parse(localStorage.getItem('nh7_bookmarks')||'[]')}catch(e){}if(!Array.isArray(arr))arr=[];const ref=el.dataset.bookmark,key=el.closest('.reader-verse')?.dataset?.verseKey;let st={};try{st=JSON.parse(localStorage.getItem(key)||'{}')}catch(e){}const on=!(arr.includes(ref)||st.saved===true);arr=on?[...arr,ref]:arr.filter(x=>x!==ref);localStorage.setItem('nh7_bookmarks',JSON.stringify(arr));if(key){st.saved=on;localStorage.setItem(key,JSON.stringify(st));saveProgressCloud(key,st).catch(console.warn)}if(on){saveVerseCloud(ref).catch(console.warn);addPoints(5,'first_verse')}else deleteVerseCloud(ref).catch(console.warn);el.textContent=(on?'★ ':'☆ ')+tr('save');});
   $$('[data-delete-bookmark]').forEach(el=>el.onclick=(ev)=>{ev.stopPropagation();const ref=el.dataset.deleteBookmark;const arr=JSON.parse(localStorage.getItem('nh7_bookmarks')||'[]').filter(x=>String(x)!==String(ref));localStorage.setItem('nh7_bookmarks',JSON.stringify(arr));deleteVerseCloud(ref).catch(console.warn);render(state.route,state.params,true)});

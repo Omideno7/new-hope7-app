@@ -145,6 +145,23 @@ end $$;
 revoke all on function public.nh7_public_daily_v583(text,text,date) from public,anon,authenticated,service_role;
 grant execute on function public.nh7_public_daily_v583(text,text,date) to anon,authenticated;
 
+-- Explicit offline download, only for the exact currently active verified version.
+-- Normal per-date requests above do not fetch or expose the whole manifest.
+create function public.nh7_public_daily_download_v583(p_kind text,p_lang text,p_version uuid,p_sha text)
+returns jsonb language plpgsql stable security definer set search_path='' as $$
+declare v private.nh7_daily_version_v583;items jsonb;raw text;
+begin
+ if p_kind is null or p_kind not in('word','faith') or p_lang is null or p_lang not in('fa','en','hr') or p_version is null or p_sha is null or p_sha !~ '^[a-f0-9]{64}$' then raise exception 'invalid_daily_download';end if;
+ select a.* into v from private.nh7_daily_series_v583 s join private.nh7_daily_version_v583 a on a.id=s.active_version where s.kind=p_kind and s.language=p_lang and a.id=p_version and a.sha=p_sha and a.verified_at is not null;
+ if not found then raise exception 'daily_download_not_current';end if;
+ select jsonb_agg(jsonb_build_object('day',e.day,'segments',e.segments) order by e.day) into items from private.nh7_daily_entry_v583 e where e.version_id=v.id;
+ raw:=items::text;
+ if raw is null or jsonb_array_length(items)<>(case when p_kind='word' then 365 else 435 end) or octet_length(raw)>524288 or encode(sha256(convert_to(raw,'UTF8')),'hex')<>v.manifest_sha then raise exception 'daily_active_manifest_incomplete';end if;
+ return jsonb_build_object('contract',583,'kind',p_kind,'language',p_lang,'version',v.id,'anchor',v.anchor,'sha',v.sha,'bytes',v.bytes,'pages',v.pages,'width_mpt',v.width_mpt,'height_mpt',v.height_mpt,'manifest_sha',v.manifest_sha,'manifest',raw);
+end $$;
+revoke all on function public.nh7_public_daily_download_v583(text,text,uuid,text) from public,anon,authenticated,service_role;
+grant execute on function public.nh7_public_daily_download_v583(text,text,uuid,text) to anon,authenticated;
+
 -- Owner status: one exact series, no entire corpus or archived rows returned.
 create function public.nh7_admin_daily_status_v583(p_kind text,p_lang text)
 returns jsonb language plpgsql security definer set search_path='' as $$

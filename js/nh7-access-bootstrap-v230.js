@@ -230,7 +230,7 @@ window.NH7PublicMagazinesV582=Object.freeze({catalog:magazineCatalog});
 // Public calendar metadata: one exact civil date, no session credentials or PDF bytes.
 // UI activation is separate; this client never starts a request at boot.
 const DAILY_ENDPOINT='nh7_public_daily_v583',DAILY_STATE='nh7_public_daily_active_v583:';
-const dailyActive=new Set(),dailyFlights=new Map();
+const dailyActive=new Set(),dailyFlights=new Map(),dailyAdmitted=new WeakSet(),dailyDownloadAdmitted=new WeakSet();
 function dailyCivilV583(value){
  if(typeof value!=='string'||!/^(20[2-9][0-9]|2100)-(0[1-9]|1[0-2])-([0-2][0-9]|3[01])$/.test(value))throw Error('invalid_daily_date');
  const [y,m,d]=value.split('-').map(Number),time=Date.UTC(y,m-1,d);
@@ -259,18 +259,24 @@ function dailyMetaV583(kind,lang,date,row){
  !bounded(row.bytes,10,20971520)||!bounded(row.pages,1,1000)||!bounded(row.width_mpt,100000,2000000)||!bounded(row.height_mpt,100000,2000000)||!Array.isArray(row.segments)||!bounded(row.segments.length,1,4))throw Error('invalid_daily_metadata');
  const expected=dailyPositionV583(kind,date,row.anchor);
  if(!expected||Object.keys(expected).some(k=>row.position[k]!==expected[k]))throw Error('invalid_daily_position');
+ const segments=dailySegmentsV583(row,row.segments);
+ return Object.freeze({...row,position:Object.freeze(expected),segments});
+}
+function dailySegmentsV583(row,items){
+ const bounded=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max;
+ if(!Array.isArray(items)||!bounded(items.length,1,4))throw Error('invalid_daily_segment');
  let last=0;
- const segments=row.segments.map(s=>{
+ const segments=items.map(s=>{
   if(!dailyExactV583(s,'p,rect')||!bounded(s.p,last+1,row.pages)||!Array.isArray(s.rect)||s.rect.length!==4||!s.rect.every((v,i)=>bounded(v,0,i%2?row.height_mpt:row.width_mpt))||s.rect[0]>=s.rect[2]||s.rect[1]>=s.rect[3])throw Error('invalid_daily_segment');
   last=s.p;return Object.freeze({p:s.p,rect:Object.freeze([...s.rect])});
  });
- return Object.freeze({...row,position:Object.freeze(expected),segments:Object.freeze(segments)});
+ return Object.freeze(segments);
 }
 function dailyWasActiveV583(key){try{if(localStorage.getItem(DAILY_STATE+key)==='1')dailyActive.add(key)}catch(_){}return dailyActive.has(key)}
-async function dailyResponseV583(r){
- const length=r.headers.get('content-length');if(length!==null&&(!/^\d+$/.test(length)||Number(length)>8192))throw Error('daily_metadata_size');
+async function dailyResponseV583(r,limit=8192){
+ const length=r.headers.get('content-length');if(length!==null&&(!/^\d+$/.test(length)||Number(length)>limit))throw Error('daily_metadata_size');
  if(!r.body||!/^application\/json(?:;|$)/i.test(r.headers.get('content-type')||''))throw Error('daily_metadata_response');
- const reader=r.body.getReader(),out=new Uint8Array(8192);let n=0;
+ const reader=r.body.getReader(),out=new Uint8Array(limit);let n=0;
  try{while(true){const {done,value}=await reader.read();if(done)break;if(n+value.length>out.length)throw Error('daily_metadata_size');out.set(value,n);n+=value.length}}
  finally{try{await reader.cancel()}catch(_){}}
  return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(out.subarray(0,n)));
@@ -290,13 +296,48 @@ async function dailyMetadataV583(kind,lang,date,{signal}={}){
    const meta=dailyMetaV583(kind,lang,date,data);
    if(!meta){if(dailyWasActiveV583(series))throw Error('daily_metadata_withdrawn');return null}
    dailyActive.add(series);try{localStorage.setItem(DAILY_STATE+series,'1')}catch(_){}
-   return meta;
+   if(meta.status==='ready')dailyAdmitted.add(meta);return meta;
   }finally{clearTimeout(timeout);signal?.removeEventListener('abort',abort)}
  })();
  dailyFlights.set(key,{signal,promise});
  try{return await promise}finally{if(dailyFlights.get(key)?.promise===promise)dailyFlights.delete(key)}
 }
-window.NH7PublicDailyV583=Object.freeze({read:dailyMetadataV583,localDate:dailyLocalV583,position:dailyPositionV583});
+const DAILY_DOWNLOAD_ENDPOINT='nh7_public_daily_download_v583';
+const dailyIdentityFieldsV583=['contract','kind','language','version','anchor','sha','bytes','pages','width_mpt','height_mpt'];
+async function dailyValidateDownloadV583(record){
+ if(!dailyExactV583(record,dailyIdentityFieldsV583.join(',')+',manifest_sha,manifest')||record.contract!==583||
+ !['word','faith'].includes(record.kind)||!publicLangs.has(record.language)||typeof record.version!=='string'||!publicUuid.test(record.version)||
+ typeof record.sha!=='string'||!/^[a-f0-9]{64}$/.test(record.sha)||typeof record.manifest_sha!=='string'||!/^[a-f0-9]{64}$/.test(record.manifest_sha)||
+ typeof record.manifest!=='string'||record.manifest.length>524288||!crypto.subtle)throw Error('invalid_daily_download');
+ const bounded=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max;
+ if(!bounded(record.bytes,10,20971520)||!bounded(record.pages,1,1000)||!bounded(record.width_mpt,100000,2000000)||!bounded(record.height_mpt,100000,2000000))throw Error('invalid_daily_download');
+ dailyPositionV583(record.kind,'2100-12-31',record.anchor);
+ const raw=new TextEncoder().encode(record.manifest);
+ if(raw.byteLength>524288)throw Error('daily_manifest_size');
+ const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',raw)),b=>b.toString(16).padStart(2,'0')).join('');
+ if(hash!==record.manifest_sha)throw Error('daily_manifest_checksum');
+ const items=JSON.parse(record.manifest);
+ if(!Array.isArray(items)||items.length!==(record.kind==='faith'?435:365))throw Error('invalid_daily_manifest');
+ const days=items.map((item,i)=>{if(!dailyExactV583(item,'day,segments')||item.day!==i+1)throw Error('invalid_daily_manifest');return dailySegmentsV583(record,item.segments)});
+ return Object.freeze(days);
+}
+async function dailyDownloadV583(row,{signal}={}){
+ if(!dailyAdmitted.has(row)||navigator.onLine===false)throw Error('daily_download_not_current');
+ const controller=new AbortController(),abort=()=>controller.abort(),timeout=setTimeout(abort,12000);
+ signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)abort();
+ try{
+  if(controller.signal.aborted)throw new DOMException('Aborted','AbortError');
+  const r=await originalFetch(SUPABASE_URL+'/rest/v1/rpc/'+DAILY_DOWNLOAD_ENDPOINT,{method:'POST',headers:{apikey:PUBLISHABLE_KEY,'Content-Type':'application/json'},cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal:controller.signal,body:JSON.stringify({p_kind:row.kind,p_lang:row.language,p_version:row.version,p_sha:row.sha})});
+  const data=await dailyResponseV583(r,1048576);
+  if(!r.ok||!dailyIdentityFieldsV583.every(k=>data?.[k]===row[k]))throw Error('daily_download_not_current');
+  const days=await dailyValidateDownloadV583(data);
+  if(JSON.stringify(days[row.position.day-1])!==JSON.stringify(row.segments))throw Error('daily_manifest_day_mismatch');
+  if(controller.signal.aborted)throw new DOMException('Aborted','AbortError');
+  const record=Object.freeze({...data});dailyDownloadAdmitted.add(record);return record;
+ }finally{clearTimeout(timeout);signal?.removeEventListener('abort',abort)}
+}
+window.NH7PublicDailyV583=Object.freeze({read:dailyMetadataV583,localDate:dailyLocalV583,position:dailyPositionV583,download:dailyDownloadV583,validateDownload:dailyValidateDownloadV583,isCurrentRow:row=>dailyAdmitted.has(row),isAdmittedDownload:record=>dailyDownloadAdmitted.has(record)});
+
 window.NH7PublicSermonsV581=Object.freeze({render:renderPublicSermons,catalog:publicCatalog,sign:publicSign,isItem:publicItem,active:()=>publicAvailable,legacyUnavailable:()=>!publicAvailable&&Date.now()<missingUntil,snapshot:publicSearchSnapshot});
 
 checkStatus(false).catch(()=>{});
