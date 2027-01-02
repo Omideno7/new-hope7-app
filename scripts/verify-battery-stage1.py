@@ -1,7 +1,7 @@
 """Independent, exact current Stage 1 scope + behavior; no bypass of historical guards."""
 from pathlib import Path
 import subprocess,hashlib
-from battery_stage1_accepted_source import BASE,RUNTIME,READER,EXISTING,NEW,ADAPTIVE_UI,DATE_FIXTURES,SCHOOL_UI,PUBLIC_UI,EXAM_TEMPLATE_RETIREMENT,NATIVE_STARTUP,RETRY_REVIEW,LIBRARY_ACL,SERMON_REVIEW,MAGAZINE_REVIEW,DAILY_REVIEW,before_battery,battery_paths
+from battery_stage1_accepted_source import BASE,RUNTIME,READER,EXISTING,NEW,ADAPTIVE_UI,ADAPTIVE_CHECK,DATE_FIXTURES,SCHOOL_UI,PUBLIC_UI,EXAM_TEMPLATE_RETIREMENT,NATIVE_STARTUP,RETRY_REVIEW,LIBRARY_ACL,SERMON_REVIEW,MAGAZINE_REVIEW,DAILY_REVIEW,before_battery,battery_paths
 paths=set(subprocess.check_output(['git','diff','--name-only',BASE]).decode().splitlines())|set(subprocess.check_output(['git','ls-files','--others','--exclude-standard']).decode().splitlines())
 assert paths==battery_paths(),paths^battery_paths()
 def exact(p,pairs):
@@ -32,7 +32,8 @@ assert PUBLIC_UI=={'js/app.js','js/nh7-access-bootstrap-v230.js','js/nh7-audio-c
 assert EXAM_TEMPLATE_RETIREMENT=={'js/nh7-offline-data-v422.js', 'data/school/foundation_exam_50_trilingual.json', 'js/nh7-offline-data-v329.js', 'admin-cover-test-v538.html', 'sw-offline-v328.js', 'sw-offline-v329.js', 'admin.html'}
 assert NATIVE_STARTUP=={'app-v239.html', 'js/nh7-auto-update-v335.js', 'docs/RELEASE_PROVENANCE.md', 'index.html'}
 assert ADAPTIVE_UI=={'js/nh7-adaptive-layout-v570.js','css/nh7-platform-wave7.css'}
-assert EXISTING==ADAPTIVE_UI|DATE_FIXTURES|SCHOOL_UI|PUBLIC_UI|EXAM_TEMPLATE_RETIREMENT|NATIVE_STARTUP|{RUNTIME,READER,'scripts/verify-wave66-postgres.cjs','docs/RELEASE_ROADMAP_2026_2027_FA.md','scripts/batch4_accepted_source.py','scripts/verify-batch4-safety.py','scripts/school_accepted_source_v580.py','scripts/verify-batch3b-safety.py','scripts/verify-wave8-safety.py'}
+assert ADAPTIVE_CHECK=='scripts/verify-responsive-v570.mjs'
+assert EXISTING=={ADAPTIVE_CHECK}|ADAPTIVE_UI|DATE_FIXTURES|SCHOOL_UI|PUBLIC_UI|EXAM_TEMPLATE_RETIREMENT|NATIVE_STARTUP|{RUNTIME,READER,'scripts/verify-wave66-postgres.cjs','docs/RELEASE_ROADMAP_2026_2027_FA.md','scripts/batch4_accepted_source.py','scripts/verify-batch4-safety.py','scripts/school_accepted_source_v580.py','scripts/verify-batch3b-safety.py','scripts/verify-wave8-safety.py'}
 assert NEW=={'scripts/verify-wide-audio-browser.cjs','scripts/battery_stage1_accepted_source.py','scripts/verify-battery-stage1.cjs','scripts/verify-battery-stage1.py','scripts/verify-battery-reader.cjs','scripts/build-school-retry-policy.py','scripts/verify-school-retry-policy.cjs','supabase/review/school-progression-v580/retry-policy.sql',LIBRARY_ACL,'scripts/verify-school-assessment-restart.cjs','scripts/fixtures/school-legacy-live-v581.json','scripts/verify-public-sermon-review.cjs','scripts/verify-public-sermon-browser.cjs','scripts/verify-public-sermon-admin-browser.cjs','scripts/verify-magazine-browser.cjs','scripts/verify-magazine-review.cjs','scripts/verify-magazine-admin-browser.cjs','scripts/verify-daily-calendar-review.cjs','js/nh7-daily-source-reader-v583.mjs','scripts/prepare-daily-pdf-vendor.py','scripts/verify-daily-reader-browser.cjs'}|{'scripts/verify-native-startup-browser.cjs', 'scripts/native-qa-public-files-v585.json', 'scripts/build-isolated-android-qa.py', 'scripts/prepare-native-qa-payload.py'}|SERMON_REVIEW|MAGAZINE_REVIEW|DAILY_REVIEW
 # Second narrow performance delta: retain all authority, openBook and server checks.
 exact(READER,[
@@ -183,3 +184,7 @@ wide_audio_hashes={'js/nh7-adaptive-layout-v570.js': 'da1c4d936191cc56b17f931467
 assert set(wide_audio_hashes)==ADAPTIVE_UI|{'scripts/verify-wide-audio-browser.cjs'}
 for path,digest in wide_audio_hashes.items():assert hashlib.sha256(Path(path).read_bytes()).hexdigest()==digest,path
 for path in ['js/nh7-adaptive-layout-v570.js','scripts/verify-wide-audio-browser.cjs']:subprocess.run(['node','--check',path],check=True)
+
+# The historical responsive static gate now verifies the current signature AND source-identity guard.
+exact(ADAPTIVE_CHECK,[("has(adaptive,'fresh.dataset.nh7Signature!==old.dataset.nh7Signature','Observer/sidebar signature guard missing');", "has(adaptive,'signature!==old.dataset.nh7Signature','Observer/sidebar signature guard missing');\nhas(adaptive,'sources.some((source,i)=>source!==previous[i])','Observer/sidebar canonical source identity guard missing');\nhas(adaptive,'sidebarSources.get(old)||[]','Observer/sidebar stable source reference guard missing');\nhas(adaptive,'sidebarSources.set(aside,sources)','Observer/sidebar source reference capture missing');")])
+subprocess.run(['node',ADAPTIVE_CHECK],check=True)

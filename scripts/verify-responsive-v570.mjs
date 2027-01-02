@@ -25,7 +25,10 @@ has(adaptive,"const eligible=(r==='bible'||r==='audio')",'Bible/Audio canonical 
 has(adaptive,'matchMedia(`(min-width:${MIN_SPLIT}px)`).matches','Phone DOM guard missing');
 has(adaptive,"const dailyEligible=r==='daily'",'Daily split eligibility missing');
 has(adaptive,'source.click();','Adaptive controls must forward to canonical controls');
-has(adaptive,'fresh.dataset.nh7Signature!==old.dataset.nh7Signature','Observer/sidebar signature guard missing');
+has(adaptive,'signature!==old.dataset.nh7Signature','Observer/sidebar signature guard missing');
+has(adaptive,'sources.some((source,i)=>source!==previous[i])','Observer/sidebar canonical source identity guard missing');
+has(adaptive,'sidebarSources.get(old)||[]','Observer/sidebar stable source reference guard missing');
+has(adaptive,'sidebarSources.set(aside,sources)','Observer/sidebar source reference capture missing');
 has(adaptive,"new MutationObserver(schedule)",'Adaptive route re-render observer missing');
 must(!adaptive.includes('fetch('),'Adaptive presentation layer must not perform network fetches');
 must(!adaptive.includes('localStorage.setItem'),'Adaptive presentation layer must not write localStorage');
