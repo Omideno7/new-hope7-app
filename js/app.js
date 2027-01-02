@@ -3239,7 +3239,7 @@ function reconnectCurrentAccountWave8(){
 }
 window.addEventListener('online',()=>{$('.offline')?.remove();reconnectCurrentAccountWave8().catch(console.warn)});
 window.addEventListener('offline',()=>{ if(!$('.offline')){ const d=document.createElement('div'); d.className='offline'; d.textContent=tr('offline'); document.body.appendChild(d);} });
-if('serviceWorker' in navigator) navigator.serviceWorker.register('service-worker.js').catch(console.warn);
+if(!window.NH7IsNativePlatform585?.()&&!isNativeCapacitor()&&'serviceWorker' in navigator) navigator.serviceWorker.register('service-worker.js').catch(console.warn);
 try{const Native=nativeLocalNotifications();Native?.addListener?.('localNotificationActionPerformed',ev=>{const extra=ev?.notification?.extra||{};const intent=extra.nh7_intent||{version:4,route:extra.route||'home',params:{}};window.NH7NotificationIntentsWave4?.open(intent)});}catch(e){}
 async function bootstrapApp(){
   clearLegacySchoolSession();

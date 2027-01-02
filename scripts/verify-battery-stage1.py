@@ -1,7 +1,7 @@
 """Independent, exact current Stage 1 scope + behavior; no bypass of historical guards."""
 from pathlib import Path
 import subprocess,hashlib
-from battery_stage1_accepted_source import BASE,RUNTIME,READER,EXISTING,NEW,DATE_FIXTURES,SCHOOL_UI,PUBLIC_UI,EXAM_TEMPLATE_RETIREMENT,RETRY_REVIEW,LIBRARY_ACL,SERMON_REVIEW,MAGAZINE_REVIEW,DAILY_REVIEW,before_battery,battery_paths
+from battery_stage1_accepted_source import BASE,RUNTIME,READER,EXISTING,NEW,DATE_FIXTURES,SCHOOL_UI,PUBLIC_UI,EXAM_TEMPLATE_RETIREMENT,NATIVE_STARTUP,RETRY_REVIEW,LIBRARY_ACL,SERMON_REVIEW,MAGAZINE_REVIEW,DAILY_REVIEW,before_battery,battery_paths
 paths=set(subprocess.check_output(['git','diff','--name-only',BASE]).decode().splitlines())|set(subprocess.check_output(['git','ls-files','--others','--exclude-standard']).decode().splitlines())
 assert paths==battery_paths(),paths^battery_paths()
 def exact(p,pairs):
@@ -30,8 +30,9 @@ exact('scripts/verify-batch4-safety.py',[
 assert DATE_FIXTURES=={'scripts/verify-batch1-browser.cjs','scripts/verify-batch2-browser.cjs','scripts/fixtures/wave6-user.cjs','scripts/verify-batch3b-browser.cjs','scripts/verify-performance-wave1-browser.cjs','scripts/verify-local-first-wave2-browser.cjs','scripts/verify-sermon-note-direction.cjs','scripts/verify-user-writing-direction.cjs','scripts/verify-profile-search-inbox-qa.cjs','scripts/fixtures/wave3-admin.cjs'}
 assert PUBLIC_UI=={'js/app.js','js/nh7-access-bootstrap-v230.js','js/nh7-audio-classic-v484.js','js/nh7-global-search-direct-v562.js','js/nh7-protected-audio-gate-v316.js','js/nh7-sermon-social-v443.js','js/nh7-admin-sermon-integrity-v421.js','js/nh7-admin-storage-orphan-guard-v510.js','js/nh7-admin-connect-batch3b.js','js/nh7-admin-ui-stability-v439.js','sw-release-core-v403.js','js/nh7-notification-contract-wave4.js','js/nh7-notification-intents-wave4.js'}
 assert EXAM_TEMPLATE_RETIREMENT=={'js/nh7-offline-data-v422.js', 'data/school/foundation_exam_50_trilingual.json', 'js/nh7-offline-data-v329.js', 'admin-cover-test-v538.html', 'sw-offline-v328.js', 'sw-offline-v329.js', 'admin.html'}
-assert EXISTING==DATE_FIXTURES|SCHOOL_UI|PUBLIC_UI|EXAM_TEMPLATE_RETIREMENT|{RUNTIME,READER,'scripts/verify-wave66-postgres.cjs','docs/RELEASE_ROADMAP_2026_2027_FA.md','scripts/batch4_accepted_source.py','scripts/verify-batch4-safety.py','scripts/school_accepted_source_v580.py','scripts/verify-batch3b-safety.py','scripts/verify-wave8-safety.py'}
-assert NEW=={'scripts/battery_stage1_accepted_source.py','scripts/verify-battery-stage1.cjs','scripts/verify-battery-stage1.py','scripts/verify-battery-reader.cjs','scripts/build-school-retry-policy.py','scripts/verify-school-retry-policy.cjs','supabase/review/school-progression-v580/retry-policy.sql',LIBRARY_ACL,'scripts/verify-school-assessment-restart.cjs','scripts/fixtures/school-legacy-live-v581.json','scripts/verify-public-sermon-review.cjs','scripts/verify-public-sermon-browser.cjs','scripts/verify-public-sermon-admin-browser.cjs','scripts/verify-magazine-browser.cjs','scripts/verify-magazine-review.cjs','scripts/verify-magazine-admin-browser.cjs','scripts/verify-daily-calendar-review.cjs','js/nh7-daily-source-reader-v583.mjs','scripts/prepare-daily-pdf-vendor.py','scripts/verify-daily-reader-browser.cjs'}|SERMON_REVIEW|MAGAZINE_REVIEW|DAILY_REVIEW
+assert NATIVE_STARTUP=={'app-v239.html', 'js/nh7-auto-update-v335.js', 'docs/RELEASE_PROVENANCE.md', 'index.html'}
+assert EXISTING==DATE_FIXTURES|SCHOOL_UI|PUBLIC_UI|EXAM_TEMPLATE_RETIREMENT|NATIVE_STARTUP|{RUNTIME,READER,'scripts/verify-wave66-postgres.cjs','docs/RELEASE_ROADMAP_2026_2027_FA.md','scripts/batch4_accepted_source.py','scripts/verify-batch4-safety.py','scripts/school_accepted_source_v580.py','scripts/verify-batch3b-safety.py','scripts/verify-wave8-safety.py'}
+assert NEW=={'scripts/battery_stage1_accepted_source.py','scripts/verify-battery-stage1.cjs','scripts/verify-battery-stage1.py','scripts/verify-battery-reader.cjs','scripts/build-school-retry-policy.py','scripts/verify-school-retry-policy.cjs','supabase/review/school-progression-v580/retry-policy.sql',LIBRARY_ACL,'scripts/verify-school-assessment-restart.cjs','scripts/fixtures/school-legacy-live-v581.json','scripts/verify-public-sermon-review.cjs','scripts/verify-public-sermon-browser.cjs','scripts/verify-public-sermon-admin-browser.cjs','scripts/verify-magazine-browser.cjs','scripts/verify-magazine-review.cjs','scripts/verify-magazine-admin-browser.cjs','scripts/verify-daily-calendar-review.cjs','js/nh7-daily-source-reader-v583.mjs','scripts/prepare-daily-pdf-vendor.py','scripts/verify-daily-reader-browser.cjs'}|{'scripts/verify-native-startup-browser.cjs', 'scripts/native-qa-public-files-v585.json', 'scripts/build-isolated-android-qa.py', 'scripts/prepare-native-qa-payload.py'}|SERMON_REVIEW|MAGAZINE_REVIEW|DAILY_REVIEW
 # Second narrow performance delta: retain all authority, openBook and server checks.
 exact(READER,[
  ('  catalogBusy=true;\n  try{','  catalogBusy=true;lastCatalog=Date.now();\n  try{'),
@@ -56,7 +57,7 @@ exact('scripts/verify-batch1-browser.cjs',[
  ("const ep=await ec.newPage();await f.ready(ep,base);","const ep=await ec.newPage();await ep.clock.setFixedTime(new Date('2026-10-18T12:00:00Z'));await f.ready(ep,base);")
 ])
 exact('scripts/verify-batch2-browser.cjs',[
- ('}finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});',"}finally{await browser.close()}})().then(()=>require('node:child_process').execFileSync(process.execPath,['scripts/verify-public-sermon-browser.cjs',base],{stdio:'inherit'})).then(()=>require('node:child_process').execFileSync(process.execPath,['scripts/verify-public-sermon-admin-browser.cjs',base],{stdio:'inherit'})).then(()=>require('node:child_process').execFileSync(process.execPath,['scripts/verify-magazine-browser.cjs',base],{stdio:'inherit'})).then(()=>require('node:child_process').execFileSync(process.execPath,['scripts/verify-magazine-admin-browser.cjs',base],{stdio:'inherit'})).then(()=>require('node:child_process').execFileSync(process.execPath,['scripts/verify-daily-reader-browser.cjs',base],{stdio:'inherit'})).catch(e=>{console.error(e);process.exitCode=1});"),
+ ('}finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});',"}finally{await browser.close()}})().then(()=>require('node:child_process').execFileSync(process.execPath,['scripts/verify-public-sermon-browser.cjs',base],{stdio:'inherit'})).then(()=>require('node:child_process').execFileSync(process.execPath,['scripts/verify-public-sermon-admin-browser.cjs',base],{stdio:'inherit'})).then(()=>require('node:child_process').execFileSync(process.execPath,['scripts/verify-magazine-browser.cjs',base],{stdio:'inherit'})).then(()=>require('node:child_process').execFileSync(process.execPath,['scripts/verify-magazine-admin-browser.cjs',base],{stdio:'inherit'})).then(()=>require('node:child_process').execFileSync(process.execPath,['scripts/verify-daily-reader-browser.cjs',base],{stdio:'inherit'})).then(()=>require('node:child_process').execFileSync(process.execPath,['scripts/verify-native-startup-browser.cjs',base],{stdio:'inherit'})).catch(e=>{console.error(e);process.exitCode=1});"),
  ("p=await ctx.newPage();await f.ready(p,base);","p=await ctx.newPage();await p.clock.setFixedTime(new Date('2026-10-18T12:00:00Z'));await f.ready(p,base);")
 ])
 for path in DATE_FIXTURES:subprocess.run(['node','--check',path],check=True)
@@ -135,7 +136,7 @@ public_sermon_ui_hashes={
  'js/nh7-admin-sermon-integrity-v421.js':'91e6d0c97d9d63b93a11aefa757cc88f3430d917292d7bb38b7ddf4f8e5ca3b2',
  'js/nh7-admin-storage-orphan-guard-v510.js':'417ce44d07bc4d76c7b677c3f9139d6ec5970f6f4ebb0a8984968ddfc1c35039',
  'scripts/verify-public-sermon-admin-browser.cjs':'8a12f26ffa8260a4caf96ee05e5c9865e5b6b699fcb8ddbcab8ad075623a7b95',
- 'js/app.js':'1fef4c2564d5a5992fe055b88696c50ba9f89b84c48f014b572301054c640ca1',
+ 'js/app.js':'bb3d515f4a6f588416296f16225e1e8ca7bda435cc13c17672a7895d0ba47a64',
  'js/nh7-access-bootstrap-v230.js':'2e03fcefd4dbb4f63f1c0c56ec3aeeafc61173474549882e305d456519ab711e',
  'js/nh7-audio-classic-v484.js':'a1423f06da57121965cfc2763780a8cbefb5e9cf1b6df990738150f272cbef59',
  'js/nh7-global-search-direct-v562.js':'2212e170f98d6f904ace0df94d6d8a686a97e109db6be8164f2bed6109518463',
@@ -167,3 +168,10 @@ for path in ["sw-offline-v329.js","sw-offline-v328.js","sw-release-core-v403.js"
  s=Path(path).read_text();assert "foundation_exam_50_trilingual" not in s.split("];",1)[0],path
  subprocess.run(["node","--check",path],check=True)
 print("PASS exact retired exam template and Admin local import retained; no public answer key or preload, targeted cache path only")
+
+# Native startup and durable isolated packaging: exact named paths, no changes to native authorities.
+native_qa_hashes={'app-v239.html': 'abf99f629228c6689c6d121fa556fba2149de303cf060247ce9febbed577fe41', 'index.html': '10ece11de2b7ab3f05d9bab7e3ae870af2f50185117ebc61ef4eed641849d7c7', 'js/nh7-auto-update-v335.js': 'd495b71bdc3aff8c3babda36efb3ea2cb6a484206f05755d1ac1e481715b1b32', 'scripts/build-isolated-android-qa.py': '9e75340034e6f340b0a91154321b9d50cd4423e489e359cf3f8c80ed4ef3593e', 'scripts/native-qa-public-files-v585.json': '6c62df973902d3ef91bde6799eef10f7377106f4d2bb14ef0eeb8e1a7ac79a4c', 'scripts/prepare-native-qa-payload.py': '8a416dfb783ae6cd4a58ba397114bc95d173adf990861af470d3fd4b8f964b16', 'scripts/verify-native-startup-browser.cjs': 'be5197aa6a7ecab668745b323011b5a50cb1c13973430eea9e386347ac32591e'}
+for path,digest in native_qa_hashes.items():assert hashlib.sha256(Path(path).read_bytes()).hexdigest()==digest,path
+subprocess.run(["python3","scripts/prepare-native-qa-payload.py","--check-list"],check=True)
+subprocess.run(["node","--check","scripts/verify-native-startup-browser.cjs"],check=True)
+subprocess.run(["node","--check","js/nh7-auto-update-v335.js"],check=True)

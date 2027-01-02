@@ -1,6 +1,7 @@
 /* New Hope 7 v2.3.9.35 — background-only updater; never reloads an active app */
 (()=>{'use strict';
 const BUILD='2.3.9.35',WORKER='./service-worker.js';
+if(window.NH7IsNativePlatform585?.()){window.NH7_AUTO_UPDATE_VERSION='3.3.5-background-only';return;}
 const nativeRegister=navigator.serviceWorker?.register?.bind(navigator.serviceWorker);
 async function refreshWorker(){if(!nativeRegister)return null;try{const r=await nativeRegister(new URL(WORKER,document.baseURI||location.href).href,{scope:'./',updateViaCache:'none'});try{await r.update()}catch(_){}if(r.waiting)try{r.waiting.postMessage({type:'SKIP_WAITING'})}catch(_){}localStorage.setItem('nh7_current_app_build',BUILD);return r}catch(e){console.warn('NH7 background update',e);return null}}
 if(navigator.serviceWorker){navigator.serviceWorker.addEventListener('controllerchange',()=>{localStorage.setItem('nh7_worker_changed_at',String(Date.now()))})}

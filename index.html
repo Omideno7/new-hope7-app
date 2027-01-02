@@ -53,11 +53,18 @@
     window.NH7_BASE_PATH = new URL('.', window.location.href).pathname;
     window.NH7_SERVICE_WORKER = window.NH7_BASE_PATH + 'service-worker.js?v=5.7.1-user-writing-direction&ui=123&library=125.6';
     window.NH7_ONESIGNAL_WORKER = window.NH7_BASE_PATH + 'push/OneSignalSDKWorker.js';
-    if ('serviceWorker' in navigator) {
+    // Native WebViews have their own push plugin and bundled app shell. Browser-only
+    // registration and CDN loading must never create a second provider there.
+    window.NH7IsNativePlatform585 = function () {
+      try {
+        return !!(window.Capacitor?.isNativePlatform?.() || ['ios','android'].includes(window.Capacitor?.getPlatform?.()) || window.cordova);
+      } catch (_) { return !!(window.Capacitor || window.cordova); }
+    };
+    if (!window.NH7IsNativePlatform585() && 'serviceWorker' in navigator) {
       navigator.serviceWorker.register(window.NH7_SERVICE_WORKER, { scope: window.NH7_BASE_PATH, updateViaCache: 'none' }).catch(console.warn);
     }
     window.OneSignalDeferred = window.OneSignalDeferred || [];
-    OneSignalDeferred.push(async function(OneSignal) {
+    if (!window.NH7IsNativePlatform585()) OneSignalDeferred.push(async function(OneSignal) {
       try {
         await OneSignal.init({
           appId: window.NH7_ONESIGNAL_APP_ID,
@@ -70,7 +77,21 @@
       } catch (err) { console.warn('OneSignal init failed', err); }
     });
   </script>
-  <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
+  <script>
+    (function () {
+      function loadWebPush() {
+        if (window.NH7IsNativePlatform585() || document.getElementById('nh7-web-push-sdk585')) return;
+        const script = document.createElement('script');
+        script.id = 'nh7-web-push-sdk585';
+        script.src = 'https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js';
+        script.async = true;
+        document.head.appendChild(script);
+      }
+      if (window.NH7IsNativePlatform585()) return;
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', loadWebPush, {once:true});
+      else loadWebPush();
+    })();
+  </script>
   <link rel="stylesheet" href="css/nh7-theme-studio-v453.css?v=4.5.3" />
   <link rel="stylesheet" href="css/nh7-study-reader-v453.css?v=4.5.3" />
   <link rel="stylesheet" href="css/nh7-fonts-quick-bible-v454.css?v=4.5.4" />

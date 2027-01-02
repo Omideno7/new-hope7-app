@@ -16,6 +16,11 @@
 <div id="fallback"><strong>New Hope 7</strong><p id="fallbackText"></p></div>
 <script>
 (async()=>{
+  let native=false;
+  try { native=!!(window.Capacitor?.isNativePlatform?.()||['ios','android'].includes(window.Capacitor?.getPlatform?.())||window.cordova); }
+  catch (_) { native=!!(window.Capacitor||window.cordova); }
+  // Native opens the bundled entry directly; no web shell worker or remote refresh.
+  if(native){location.replace(new URL('./index.html'+location.search+location.hash,location.href).href);return;}
   const WORKER='./service-worker.js',SHELL_CACHE='nh7-shell-stable',shellRequest=new Request('./index.html');
   async function register(){if(!('serviceWorker'in navigator))return null;try{const r=await navigator.serviceWorker.register(WORKER,{scope:'./',updateViaCache:'none'});try{await r.update()}catch(_){}if(r.waiting)r.waiting.postMessage({type:'SKIP_WAITING'});return r}catch(_){return null}}
   async function cached(){if(!('caches'in window))return null;try{const c=await caches.open(SHELL_CACHE);return await c.match(shellRequest,{ignoreSearch:true})||await caches.match(shellRequest,{ignoreSearch:true})}catch(_){return null}}
