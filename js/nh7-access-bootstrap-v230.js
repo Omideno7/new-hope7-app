@@ -227,6 +227,76 @@ async function magazineCatalog(l,{before=null,month=null}={}){
  })();magazineFlights.set(key,promise);try{return await promise}finally{magazineFlights.delete(key)}
 }
 window.NH7PublicMagazinesV582=Object.freeze({catalog:magazineCatalog});
+// Public calendar metadata: one exact civil date, no session credentials or PDF bytes.
+// UI activation is separate; this client never starts a request at boot.
+const DAILY_ENDPOINT='nh7_public_daily_v583',DAILY_STATE='nh7_public_daily_active_v583:';
+const dailyActive=new Set(),dailyFlights=new Map();
+function dailyCivilV583(value){
+ if(typeof value!=='string'||!/^(20[2-9][0-9]|2100)-(0[1-9]|1[0-2])-([0-2][0-9]|3[01])$/.test(value))throw Error('invalid_daily_date');
+ const [y,m,d]=value.split('-').map(Number),time=Date.UTC(y,m-1,d);
+ if(new Date(time).toISOString().slice(0,10)!==value)throw Error('invalid_daily_date');
+ return {y,m,d,time};
+}
+function dailyLocalV583(date=new Date()){
+ const key=[date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');dailyCivilV583(key);return key;
+}
+function dailyPositionV583(kind,date,anchor){
+ const {y,m,d,time}=dailyCivilV583(date);
+ if(kind==='word'&&anchor===null)return {day:(Date.UTC(2021,m-1,m===2&&d===29?28:d)-Date.UTC(2021,0,1))/86400000+1,total:365,cycle:String(y),date};
+ if(kind!=='faith')throw Error('invalid_daily_anchor');
+ const offset=(time-dailyCivilV583(anchor).time)/86400000;
+ return offset<0?null:{day:offset%435+1,total:435,cycle:String(Math.floor(offset/435)+1),date};
+}
+function dailyExactV583(value,keys){return value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).sort().join(',')===keys.split(',').sort().join(',')}
+function dailyMetaV583(kind,lang,date,row){
+ const common='contract,kind,language,status,date';
+ if(row?.contract!==583||row.kind!==kind||row.language!==lang||row.date!==date)throw Error('invalid_daily_metadata');
+ if(row.status==='unconfigured'&&dailyExactV583(row,common))return null;
+ if(row.status==='not_started'&&dailyExactV583(row,common+',anchor')&&kind==='faith'&&dailyPositionV583(kind,date,row.anchor)===null)return Object.freeze({...row});
+ const bounded=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max;
+ if(row.status!=='ready'||!dailyExactV583(row,common+',anchor,version,position,sha,bytes,pages,width_mpt,height_mpt,segments')||
+ !dailyExactV583(row.position,'day,total,cycle,date')||typeof row.version!=='string'||!publicUuid.test(row.version)||typeof row.sha!=='string'||!/^[a-f0-9]{64}$/.test(row.sha)||
+ !bounded(row.bytes,10,20971520)||!bounded(row.pages,1,1000)||!bounded(row.width_mpt,100000,2000000)||!bounded(row.height_mpt,100000,2000000)||!Array.isArray(row.segments)||!bounded(row.segments.length,1,4))throw Error('invalid_daily_metadata');
+ const expected=dailyPositionV583(kind,date,row.anchor);
+ if(!expected||Object.keys(expected).some(k=>row.position[k]!==expected[k]))throw Error('invalid_daily_position');
+ let last=0;
+ const segments=row.segments.map(s=>{
+  if(!dailyExactV583(s,'p,rect')||!bounded(s.p,last+1,row.pages)||!Array.isArray(s.rect)||s.rect.length!==4||!s.rect.every((v,i)=>bounded(v,0,i%2?row.height_mpt:row.width_mpt))||s.rect[0]>=s.rect[2]||s.rect[1]>=s.rect[3])throw Error('invalid_daily_segment');
+  last=s.p;return Object.freeze({p:s.p,rect:Object.freeze([...s.rect])});
+ });
+ return Object.freeze({...row,position:Object.freeze(expected),segments:Object.freeze(segments)});
+}
+function dailyWasActiveV583(key){try{if(localStorage.getItem(DAILY_STATE+key)==='1')dailyActive.add(key)}catch(_){}return dailyActive.has(key)}
+async function dailyResponseV583(r){
+ const length=r.headers.get('content-length');if(length!==null&&(!/^\d+$/.test(length)||Number(length)>8192))throw Error('daily_metadata_size');
+ if(!r.body||!/^application\/json(?:;|$)/i.test(r.headers.get('content-type')||''))throw Error('daily_metadata_response');
+ const reader=r.body.getReader(),out=new Uint8Array(8192);let n=0;
+ try{while(true){const {done,value}=await reader.read();if(done)break;if(n+value.length>out.length)throw Error('daily_metadata_size');out.set(value,n);n+=value.length}}
+ finally{try{await reader.cancel()}catch(_){}}
+ return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(out.subarray(0,n)));
+}
+async function dailyMetadataV583(kind,lang,date,{signal}={}){
+ if(!['word','faith'].includes(kind)||!publicLangs.has(lang))throw Error('invalid_daily_filter');dailyCivilV583(date);
+ const series=kind+':'+lang,key=series+':'+date;
+ if(signal?.aborted)throw new DOMException('Aborted','AbortError');
+ if(navigator.onLine===false){if(!dailyWasActiveV583(series))return null;throw Error('daily_offline')}
+ const old=dailyFlights.get(key);if(old&&old.signal===signal)return old.promise;
+ const controller=new AbortController(),abort=()=>controller.abort(),timeout=setTimeout(abort,8000);signal?.addEventListener('abort',abort,{once:true});
+ const promise=(async()=>{
+  try{
+   const r=await originalFetch(SUPABASE_URL+'/rest/v1/rpc/'+DAILY_ENDPOINT,{method:'POST',headers:{apikey:PUBLISHABLE_KEY,'Content-Type':'application/json'},cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal:controller.signal,body:JSON.stringify({p_kind:kind,p_lang:lang,p_date:date})});
+   const data=await dailyResponseV583(r);if(controller.signal.aborted)throw new DOMException('Aborted','AbortError');
+   if(!r.ok){if(!dailyWasActiveV583(series)&&r.status===404&&data?.code==='PGRST202'&&typeof data.message==='string'&&data.message.includes(DAILY_ENDPOINT))return null;throw Error('daily_metadata_unavailable')}
+   const meta=dailyMetaV583(kind,lang,date,data);
+   if(!meta){if(dailyWasActiveV583(series))throw Error('daily_metadata_withdrawn');return null}
+   dailyActive.add(series);try{localStorage.setItem(DAILY_STATE+series,'1')}catch(_){}
+   return meta;
+  }finally{clearTimeout(timeout);signal?.removeEventListener('abort',abort)}
+ })();
+ dailyFlights.set(key,{signal,promise});
+ try{return await promise}finally{if(dailyFlights.get(key)?.promise===promise)dailyFlights.delete(key)}
+}
+window.NH7PublicDailyV583=Object.freeze({read:dailyMetadataV583,localDate:dailyLocalV583,position:dailyPositionV583});
 window.NH7PublicSermonsV581=Object.freeze({render:renderPublicSermons,catalog:publicCatalog,sign:publicSign,isItem:publicItem,active:()=>publicAvailable,legacyUnavailable:()=>!publicAvailable&&Date.now()<missingUntil,snapshot:publicSearchSnapshot});
 
 checkStatus(false).catch(()=>{});

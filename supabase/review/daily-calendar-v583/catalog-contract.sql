@@ -135,12 +135,12 @@ declare v private.nh7_daily_version_v583;pos jsonb;entry jsonb;rev integer;
 begin
  if p_kind is null or p_kind not in('word','faith') or p_lang is null or p_lang not in('fa','en','hr') or p_date is null or p_date not between '2020-01-01' and '2100-12-31' then raise exception 'invalid_daily_filter';end if;
  select a.* into v from private.nh7_daily_series_v583 s join private.nh7_daily_version_v583 a on a.id=s.active_version where s.kind=p_kind and s.language=p_lang and a.verified_at is not null;
- if not found then return jsonb_build_object('contract',583,'kind',p_kind,'language',p_lang,'status','unconfigured');end if;
+ if not found then return jsonb_build_object('contract',583,'kind',p_kind,'language',p_lang,'status','unconfigured','date',p_date);end if;
  pos:=private.nh7_daily_position_v583(p_kind,p_date,v.anchor);
- if pos is null then return jsonb_build_object('contract',583,'kind',p_kind,'language',p_lang,'status','not_started');end if;
+ if pos is null then return jsonb_build_object('contract',583,'kind',p_kind,'language',p_lang,'status','not_started','date',p_date,'anchor',v.anchor);end if;
  select e.segments into entry from private.nh7_daily_entry_v583 e where e.version_id=v.id and e.day=(pos->>'day')::int;
  if not found then raise exception 'daily_active_manifest_incomplete';end if;
- return jsonb_build_object('contract',583,'kind',p_kind,'language',p_lang,'status','ready','version',v.id,'position',pos,'sha',v.sha,'bytes',v.bytes,'pages',v.pages,'width_mpt',v.width_mpt,'height_mpt',v.height_mpt,'segments',entry);
+ return jsonb_build_object('contract',583,'kind',p_kind,'language',p_lang,'status','ready','date',p_date,'anchor',v.anchor,'version',v.id,'position',pos,'sha',v.sha,'bytes',v.bytes,'pages',v.pages,'width_mpt',v.width_mpt,'height_mpt',v.height_mpt,'segments',entry);
 end $$;
 revoke all on function public.nh7_public_daily_v583(text,text,date) from public,anon,authenticated,service_role;
 grant execute on function public.nh7_public_daily_v583(text,text,date) to anon,authenticated;

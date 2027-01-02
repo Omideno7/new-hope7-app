@@ -116,7 +116,7 @@ magazine_review_hashes={'supabase/review/magazine-public-v582/inspect-pdf.mjs': 
 for p,digest in magazine_review_hashes.items():assert hashlib.sha256(Path(p).read_bytes()).hexdigest()==digest,p
 subprocess.run(['node','scripts/verify-magazine-review.cjs'],check=True)
 assert DAILY_REVIEW=={'supabase/review/daily-calendar-v583/catalog-contract.sql', 'supabase/review/daily-calendar-v583/calendar.mjs'}
-daily_review_hashes={'scripts/verify-daily-calendar-review.cjs': '74c10cc5d043e5a1c116529dc48efb95f8f29e28f473d8f0ec12f84c3a648859', 'supabase/review/daily-calendar-v583/calendar.mjs': '1ed2c6c7c3c72914374f520969d70a82e3f34a6614029b8a69cc02faca4cf57c', 'supabase/review/daily-calendar-v583/catalog-contract.sql': '3c19f03057f3c554ca0eae8179c62afa4485ffab53722fd0160b2b65b4a25b6d'}
+daily_review_hashes={'scripts/verify-daily-calendar-review.cjs': '1bf3a94b81ccc89e169a1e5adb570cb24a11b23b35959a9ab746a31bb32c6adf', 'supabase/review/daily-calendar-v583/calendar.mjs': '1ed2c6c7c3c72914374f520969d70a82e3f34a6614029b8a69cc02faca4cf57c', 'supabase/review/daily-calendar-v583/catalog-contract.sql': '9d1a90276d254e98d87836250ed6899b0ad9221c6ee7f7cff6fb16179f749599'}
 for p,digest in daily_review_hashes.items():assert hashlib.sha256(Path(p).read_bytes()).hexdigest()==digest,p
 subprocess.run(['node','scripts/verify-daily-calendar-review.cjs'],check=True)
 
@@ -132,7 +132,7 @@ public_sermon_ui_hashes={
  'js/nh7-admin-storage-orphan-guard-v510.js':'417ce44d07bc4d76c7b677c3f9139d6ec5970f6f4ebb0a8984968ddfc1c35039',
  'scripts/verify-public-sermon-admin-browser.cjs':'8a12f26ffa8260a4caf96ee05e5c9865e5b6b699fcb8ddbcab8ad075623a7b95',
  'js/app.js':'733f3a155f6e280a5af9622acbdbdf8ad3cf2f9710b19919a645f8825ca8fd38',
- 'js/nh7-access-bootstrap-v230.js':'90eafa352cf11983a65d4a4decdd1550a38d98389781d92ede93c0eecf7d7bb1',
+ 'js/nh7-access-bootstrap-v230.js':'5100f9f733a7afffad27aa046bdb37a11a9169ed2949d9a8e038baef20de6f69',
  'js/nh7-audio-classic-v484.js':'a1423f06da57121965cfc2763780a8cbefb5e9cf1b6df990738150f272cbef59',
  'js/nh7-global-search-direct-v562.js':'2212e170f98d6f904ace0df94d6d8a686a97e109db6be8164f2bed6109518463',
  'js/nh7-protected-audio-gate-v316.js':'479dafc884ea35efa9fca19bd8326085fdedbae7259a4080cbb619bfabc1375f',

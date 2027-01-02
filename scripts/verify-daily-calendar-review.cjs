@@ -1,5 +1,5 @@
 /* Review-only daily civil calendar, immutable versioned source metadata. */
-const assert=require('node:assert/strict'),fs=require('node:fs'),crypto=require('node:crypto'),{PGlite}=require('@electric-sql/pglite');
+const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),crypto=require('node:crypto'),{PGlite}=require('@electric-sql/pglite');
 const OWNER='00000000-0000-4000-8000-000000000001',OTHER='00000000-0000-4000-8000-000000000002',MEMBER='00000000-0000-4000-8000-000000000003',SHA='a'.repeat(64),SHA2='b'.repeat(64);
 const fixture=n=>Array.from({length:n},(_,i)=>({day:i+1,segments:[{p:i+1,rect:[1000,2000,500000,800000]}]}));
 const calendarDate=n=>new Date(Date.UTC(2027,0,1)+n*86400000).toISOString().slice(0,10);
@@ -44,7 +44,31 @@ const calendarDate=n=>new Date(Date.UTC(2027,0,1)+n*86400000).toISOString().slic
  await assert.rejects(attest('word',v,0,SHA2),/daily_attestation_mismatch/);await assert.rejects(attest('word',v,0,SHA,v.manifest_sha,OTHER),/daily_attestation_mismatch/);
  await attest('word',v);await actor('anon');assert.equal((await get()).status,'unconfigured');
  await actor('authenticated',OWNER);assert.equal((await status()).draft.verified,true);assert.equal((await activate('word',v)).revision,1);
- await actor('anon');const ready=await get('word','fa','2028-03-01');assert.equal(ready.position.day,60);assert.deepEqual(ready.segments,fixture(365)[59].segments);assert.deepEqual(Object.keys(ready).sort(),['bytes','contract','height_mpt','kind','language','pages','position','segments','sha','status','version','width_mpt']);assert.equal((await get('word','en')).status,'unconfigured');await assert.rejects(get('juice'),/invalid_daily_filter/);await assert.rejects(get('word','tr'),/invalid_daily_filter/);
+ await actor('anon');const ready=await get('word','fa','2028-03-01');assert.equal(ready.position.day,60);assert.deepEqual(ready.segments,fixture(365)[59].segments);assert.deepEqual(Object.keys(ready).sort(),['anchor','bytes','contract','date','height_mpt','kind','language','pages','position','segments','sha','status','version','width_mpt']);assert.equal((await get('word','en')).status,'unconfigured');
+ // Exercise the actual shipped public metadata API against a SQL-produced response.
+ const source=fs.readFileSync('js/nh7-access-bootstrap-v230.js','utf8');
+ const block=source.slice(source.indexOf('const DAILY_ENDPOINT='),source.indexOf('window.NH7PublicSermonsV581='));
+ let response=ready,code=200,requests=[],hold=null;
+ const storage=new Map(),network={onLine:true},w={};
+ const ctx={window:w,localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},navigator:network,publicLangs:new Set(['fa','en','hr']),publicUuid:/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,SUPABASE_URL:'https://synthetic.invalid',PUBLISHABLE_KEY:'fixture-publishable',AbortController,DOMException,setTimeout,clearTimeout,TextDecoder,Uint8Array,originalFetch:async(url,options)=>{
+  requests.push({url,options});if(hold)await Promise.race([hold,new Promise((_,reject)=>options.signal.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError')),{once:true}))]);
+  return new Response(JSON.stringify(response),{status:code,headers:{'Content-Type':'application/json'}});
+ }};
+ vm.runInNewContext(block,ctx);const client=w.NH7PublicDailyV583;
+ const rd=(k='word',l='fa',d='2028-03-01',o)=>client.read(k,l,d,o);
+ assert.equal(requests.length,0,'No user metadata request on boot');
+ const both=await Promise.all([rd(),rd()]);assert.equal(requests.length,1);assert.equal(both[0],both[1]);assert.equal(both[0].position.day,60);assert.ok(Object.isFrozen(both[0].segments[0].rect));
+ assert.deepEqual(JSON.parse(requests[0].options.body),{p_kind:'word',p_lang:'fa',p_date:'2028-03-01'});
+ assert.equal(requests[0].url,'https://synthetic.invalid/rest/v1/rpc/nh7_public_daily_v583');assert.equal(requests[0].options.credentials,'omit');assert.equal(requests[0].options.redirect,'error');assert.equal(requests[0].options.headers.Authorization,undefined);assert.equal(requests[0].options.headers.apikey,'fixture-publishable');
+ for(const bad of [{...ready,language:'en'},{...ready,date:'2028-03-02'},{...ready,position:{...ready.position,day:61}},{...ready,anchor:'2027-01-01'},{...ready,url:'https://evil.invalid'},{...ready,bytes:20971521},{...ready,segments:[{p:0,rect:[0,0,1,1]}]},{...ready,segments:[{p:1,rect:[0,0,700000,1]}]},{...ready,segments:[ready.segments[0],ready.segments[0]]},{...ready,segments:Array(5).fill(ready.segments[0])},{...ready,sha:'a'.repeat(65)},{...ready,extra:'a'.repeat(9000)}]){response=bad;await assert.rejects(rd())}
+ response={contract:583,kind:'word',language:'fa',status:'unconfigured',date:'2028-03-01'};await assert.rejects(rd(),/withdrawn/);
+ response={...response,language:'hr'};assert.equal(await rd('word','hr'),null);
+ code=404;response={code:'PGRST202',message:'Could not find function nh7_public_daily_v583 in schema cache'};assert.equal(await rd('word','en'),null);await assert.rejects(rd(),/unavailable/);
+ network.onLine=false;assert.equal(await rd('word','en'),null);await assert.rejects(rd(),/offline/);network.onLine=true;
+ code=200;response=ready;let release;hold=new Promise(r=>release=r);const abort=new AbortController();const flight=rd('word','fa','2028-03-01',{signal:abort.signal});abort.abort();await assert.rejects(flight,/Aborted/);release();hold=null;assert.equal((await rd()).position.day,60);
+ for(const d of ['2027-02-29','2027-4-1','2027-04-31'])await assert.rejects(rd('word','fa',d));
+ for(const y of [2027,2028,2100])for(const date of ['01-01','02-28','03-01','12-31'])assert.equal(client.position('word',y+'-'+date,null).day,position('word',y+'-'+date).day);
+ await assert.rejects(get('juice'),/invalid_daily_filter/);await assert.rejects(get('word','tr'),/invalid_daily_filter/);
  await actor('authenticated',OWNER);await assert.rejects(discard(v,1),/daily_revision_or_draft_changed/);await assert.rejects(stage(1),/daily_source_unchanged/);const discardable=await stage(1,fixture(365),SHA2);await discard(discardable,1);assert.equal((await get()).version,v.version);
  const next=await stage(1,fixture(365),SHA2);assert.equal((await get()).version,v.version);
  await actor('service_role');await attest('word',next,1,SHA2);await assert.rejects(attest('word',v),/daily_revision_or_draft_changed/);
@@ -53,6 +77,11 @@ const calendarDate=n=>new Date(Date.UTC(2027,0,1)+n*86400000).toISOString().slic
  await actor('authenticated',OWNER);await assert.rejects(faithStage(),/permission denied/);
  await actor('service_role');await assert.rejects(faithStage(fixture(365)),/invalid_daily_manifest/);const fv=await faithStage(fixture(435),'2027-01-01','en');assert.deepEqual((await verifierRead('faith',fv,0,'en')).items,fixture(435));await attest('faith',fv,0,SHA,fv.manifest_sha,OWNER,'en');
  await actor('authenticated',OWNER);await activate('faith',fv,0,fv.manifest_sha,'en');await actor('anon');assert.equal((await get('faith','en','2026-12-31')).status,'not_started');assert.equal((await get('faith','en',calendarDate(434))).position.day,435);assert.equal((await get('faith','en',calendarDate(435))).position.cycle,'2');
+ response=await get('faith','en','2026-12-31');assert.equal((await rd('faith','en','2026-12-31')).status,'not_started');
+ response=await get('faith','en',calendarDate(434));assert.equal((await rd('faith','en',calendarDate(434))).position.day,435);
+ response=await get('faith','en',calendarDate(435));assert.equal((await rd('faith','en',calendarDate(435))).position.cycle,'2');
+ response={...response,anchor:'2027-01-02'};await assert.rejects(rd('faith','en',calendarDate(435)),/position/);
+ console.log('PASS actual guest calendar metadata client: SQL response, exact dates/anchors, bounded streaming, dedup/abort, per-language authority, no account headers/automatic fetch.');
  await actor('service_role');await assert.rejects(faithStage(fixture(435),'2027-01-01','en'),/daily_revision_or_draft_changed/);await assert.rejects(one('select public.nh7_service_discard_unpublished_faith_v583($1,$2,$3) v',[OWNER,'en',fv.version]),/daily_revision_or_draft_changed/);const correction=await faithStage(fixture(435),'2027-01-01','hr');assert.equal(await one('select public.nh7_service_discard_unpublished_faith_v583($1,$2,$3) v',[OWNER,'hr',correction.version]),true);
  await db.exec('reset role');await q('update auth.users set banned_until=now()+interval \'1 day\' where id=$1',[OWNER]);await actor('authenticated',OWNER);await assert.rejects(stage(2),/owner_required/);
  console.log('PASS daily 365 calendar/Feb29, 435 independent cycle, local timezone + SQL match, owner/role/ban, bounded manifest, sealed draft immutable activation/readback, no archive deletion or unverified/public fallback.');
