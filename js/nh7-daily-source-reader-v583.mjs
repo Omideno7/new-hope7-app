@@ -127,12 +127,28 @@ async function putDailyDownload(record,data,signal){
   finally{signal?.removeEventListener('abort',abort)}
  }finally{db.close()}
 }
+// Only prepare executable bytes on explicit Save. Native packages ship these
+// exact assets locally; an uncontrolled Web page can still retain the PDF but
+// cannot claim cold-start offline readiness.
+export async function prepareDailyOfflineRuntime(signal){
+ const worker=navigator.serviceWorker?.controller;
+ if(!worker)return false;
+ const paths=[new URL(import.meta.url),new URL('pdf.min.mjs',VENDOR),new URL('pdf.worker.min.mjs',VENDOR)];
+ for(const u of paths){
+  live(signal);u.search='?nh7-daily-offline=1';
+  const res=await fetch(u.href,{credentials:'omit',cache:'no-store',redirect:'error',signal});
+  if(!res.ok||res.headers.get('X-NH7-Daily-Verified')!=='583')throw Error('daily_runtime_unavailable');
+  await res.body?.cancel();
+ }
+ return true;
+}
 export async function saveDailyOffline(row,{signal}={}){
  if(!api().isCurrentRow(row)||navigator.onLine===false)throw Error('daily_download_not_current');
  const ctl=new AbortController(),cancel=()=>ctl.abort(),timer=setTimeout(cancel,40000);signal?.addEventListener('abort',cancel,{once:true});if(signal?.aborted)cancel();
  const stop=ctl.signal;
  try{
   live(stop);if(!hasSpace(await readInventory(),row))throw Error('daily_storage_capacity');
+  await prepareDailyOfflineRuntime(stop);
   const record=await api().download(row,{signal:stop}),data=await verifiedBytes(row,stop);
   // Recheck pointer and exact day after transfer, before committing local copy.
   const current=await api().read(row.kind,row.language,row.date,{signal:stop});

@@ -92,4 +92,50 @@ const source=(kind,day)=>{
  await action('removeDailyOffline',[faithKey,'faith','fa']);assert.deepEqual(await action('savedDailyList',['faith','fa']),[]);
  console.log('PASS explicit offline daily database: full current manifest, stale rejection, 2 slot preflight, exact date/language, reload/offline bytes and corruption/removal, private storage untouched');
  console.log('PASS daily actual app route: dates/faith cycle/leap, legacy locale, withdrawal no stale, explicit load and cleanup'+(actual?', actual original PDF crop renderer and reused transfer':'; trusted vendor absent fails closed'));
+ await c.close();await verifyColdRuntime(b);
  }finally{await b.close()}})().catch(e=>{console.error(e);process.exitCode=1});
+
+// Actual shipped service worker + exact lazy executable paths on a fresh Web
+// origin. No provider requests, no live database, no vendor from the network.
+async function verifyColdRuntime(browser){
+ const http=require('node:http'),root=path.resolve(__dirname,'..'),seen=[];
+ const allowed=new Set(['service-worker.js','sw-media-stream-bypass-v332.js','sw-navigation-fresh-v403.js','app/download-worker-v1.js','sw-release-core-v403.js','sw-offline-v329.js','sw-offline-path-fix-v329.js','js/nh7-daily-source-reader-v583.mjs']);
+ const server=http.createServer((req,res)=>{
+  const u=new URL(req.url,'http://127.0.0.1'),rel=u.pathname.slice(1);seen.push(rel);
+  if(['','index.html','app-v239.html','offline/index.html'].includes(rel)){res.setHeader('content-type','text/html');return res.end('<!doctype html><meta charset="utf-8"><title>Offline reader fixture</title>')}
+  let file=allowed.has(rel)?path.join(root,rel):null;
+  if(actual&&/^assets\/vendor\/pdfjs-6\.5\.438\/(pdf|pdf\.worker)\.min\.mjs$/.test(rel))file=path.join(vendor,path.basename(rel));
+  if(!file||!fs.existsSync(file)){res.statusCode=404;return res.end()}
+  res.setHeader('content-type','application/javascript');res.end(fs.readFileSync(file));
+ });
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const origin='http://127.0.0.1:'+server.address().port;
+ const ctx=await browser.newContext({serviceWorkers:'allow'});try{
+  const p=await ctx.newPage();await p.goto(origin);
+  await p.evaluate(async()=>{await navigator.serviceWorker.register('/service-worker.js');await navigator.serviceWorker.ready;});
+  await p.waitForFunction(()=>!!navigator.serviceWorker.controller,{},{timeout:60000});
+  const paths=['/js/nh7-daily-source-reader-v583.mjs','/assets/vendor/pdfjs-6.5.438/pdf.min.mjs','/assets/vendor/pdfjs-6.5.438/pdf.worker.min.mjs'];
+  const count=()=>seen.filter(s=>paths.includes('/'+s)).length;
+  assert.equal(count(),0,'No lazy reader/vendor on installation');
+  const prepared=()=>p.evaluate(async()=>{const mod=await import('/js/nh7-daily-source-reader-v583.mjs');return mod.prepareDailyOfflineRuntime()});
+  if(!actual){await assert.rejects(prepared(),/daily_runtime_unavailable/);console.log('PASS actual SW: optional executable paths, no installation transfer, missing vendor fails closed');return;}
+  assert.equal(await prepared(),true);
+  const keys=await p.evaluate(async()=> (await (await caches.open('nh7-daily-runtime-v583')).keys()).map(r=>new URL(r.url).pathname).sort());
+  assert.deepEqual(keys,[...paths].sort());const savedCount=count();
+  assert.equal(await prepared(),true);assert.equal(count(),savedCount,'Runtime reused with no duplicate transfer');
+  const stored=source('faith',435),{file,...meta}=stored,row={...meta,status:'ready',kind:'faith',language:'fa',width_mpt:595320,height_mpt:841920},b64=fs.readFileSync(file).toString('base64');
+  // Close the original JS realm and disable ALL network before navigation.
+  await p.close();await ctx.setOffline(true);const cold=await ctx.newPage();await cold.goto(origin+'/index.html');
+  assert.equal(await cold.evaluate(async({row,b64})=>{
+   const mod=await import('/js/nh7-daily-source-reader-v583.mjs'),bytes=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));
+   const canvases=await mod.renderSource(row,{localBytes:bytes}),n=canvases.length;
+   if(!canvases.some(c=>c.getContext('2d').getImageData(0,0,c.width,c.height).data.some((v,i)=>i%4!==3&&v<200)))throw Error('blank render');
+   mod.disposeCanvases(canvases);return n;
+  },{row,b64}),row.segments.length);
+  assert.equal(count(),savedCount,'Cold read required zero reader/vendor network');
+  // Corrupt pinned executable, then request exact URL offline; no stale code.
+  await cold.evaluate(async path=>{const cache=await caches.open('nh7-daily-runtime-v583');await cache.put(path,new Response('throw Error("bad")',{headers:{'Content-Type':'application/javascript'}}))},paths[2]);
+  assert.equal(await cold.evaluate(async path=>(await fetch(path,{cache:'no-store'})).status,paths[2]),503);
+  assert.equal(await cold.evaluate(async path=>(await fetch(path+'?other=1',{cache:'no-store'})).status,paths[0]),503);
+  console.log('PASS actual SW cold navigation, pinned PDF.js worker/module, real original Faith crop, no network, corrupt/unknown query denied');
+ }finally{await ctx.close();await new Promise(resolve=>server.close(resolve))}
+}

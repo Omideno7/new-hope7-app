@@ -243,3 +243,47 @@ self.addEventListener('fetch',event=>{
 
 // Batch4 on-demand manifest verification; no stale marker or cache-length readiness claim.
 self.addEventListener('message',event=>{if(event.data?.type!=='BATCH4_CORE_STATUS')return;event.waitUntil((async()=>{try{const core=await caches.open(NH7_RELEASE_CORE_CACHE),data=await caches.open(NH7_RELEASE_DATA_CACHE);let cached=0;for(const path of NH7_RELEASE_ASSETS){const target=path.includes('/data/')||path.endsWith('.json')?data:core;if(await target.match(nh7ReleaseKey(path)))cached++}event.ports?.[0]?.postMessage({ok:true,cached,total:NH7_RELEASE_ASSETS.length,version:NH7_RELEASE_CORE_VERSION})}catch(_){event.ports?.[0]?.postMessage({ok:false,error:'core_status_unavailable'})}})())});
+
+// Daily visual reader optional executable cache. Only these three exact
+// same-origin module URLs are admitted; no startup transfer or other data.
+const NH7_DAILY_RUNTIME_CACHE='nh7-daily-runtime-v583';
+const NH7_DAILY_RUNTIME_PINS=Object.freeze({
+ 'js/nh7-daily-source-reader-v583.mjs':['5ae7ffe00f3ea20fb9225b14e8b991a6dfc125643d14345872a73011f45d8f5e',13806],
+ 'assets/vendor/pdfjs-6.5.438/pdf.min.mjs':['522ad2c83bc8a0010e7f0cc60d0892b77c8d2bf2c9702dc12288311d94270f42',537769],
+ 'assets/vendor/pdfjs-6.5.438/pdf.worker.min.mjs':['b4c8353ded0d88d2e2009574a29eb4e0c3ff7e942ecdf51ef5f71566a9667f31',1327591]
+});
+async function nh7DailyVerifiedRuntime(response,pin){
+ if(!response?.ok||!response.body||!/(?:java|ecma)script/i.test(response.headers.get('content-type')||''))return null;
+ const reader=response.body.getReader(),data=new Uint8Array(pin[1]);let offset=0;
+ try{while(true){const {done,value}=await reader.read();if(done)break;if(offset+value.length>data.length)return null;data.set(value,offset);offset+=value.length}}
+ finally{try{await reader.cancel()}catch(_){}}
+ if(offset!==data.length)return null;
+ const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),b=>b.toString(16).padStart(2,'0')).join('');
+ if(sha!==pin[0])return null;
+ return new Response(data,{headers:{'Content-Type':'application/javascript; charset=utf-8','Cache-Control':'no-store','X-NH7-Daily-Verified':'583'}});
+}
+self.addEventListener('fetch',event=>{
+ if(event.request.method!=='GET')return;
+ const url=new URL(event.request.url),scope=new URL(self.registration.scope);
+ if(url.origin!==scope.origin||!url.pathname.startsWith(scope.pathname))return;
+ const relative=url.pathname.slice(scope.pathname.length);
+ if(!Object.prototype.hasOwnProperty.call(NH7_DAILY_RUNTIME_PINS,relative))return;
+ const pin=NH7_DAILY_RUNTIME_PINS[relative],save=url.search==='?nh7-daily-offline=1';
+ event.stopImmediatePropagation();
+ event.respondWith((async()=>{
+  try{
+   if(url.search&&!save)throw Error('daily_runtime_query');
+   const key=new Request(url.origin+url.pathname),cache=await caches.open(NH7_DAILY_RUNTIME_CACHE);
+   const cached=await nh7DailyVerifiedRuntime(await cache.match(key),pin);if(cached)return cached;
+   // A bad or superseded cache entry is not executable, even when offline.
+   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
+   try{
+    const response=await fetch(key,{credentials:'omit',cache:'no-store',redirect:'error',signal:controller.signal});
+    const verified=await nh7DailyVerifiedRuntime(response,pin);
+    if(!verified)throw Error('daily_runtime_hash');
+    if(save)await cache.put(key,verified.clone());
+    return verified;
+   }finally{clearTimeout(timer)}
+  }catch(_){return new Response('',{status:503,headers:{'Content-Type':'application/javascript','Cache-Control':'no-store'}})}
+ })());
+});
