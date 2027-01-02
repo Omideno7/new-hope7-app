@@ -1391,6 +1391,7 @@ async function render(route, params={}, preserve=false){
   try{window.NH7CommunityV502?.dispose?.()}catch(e){console.warn('[NH7 Community dispose]',e)}
   const navigationEpochV456=++nh7NavigationEpochV456;
   closeMagazineReaderV582();
+  closeDailyReaderV583();
   view.innerHTML='<section class="card"><p>...</p></section>';
   try{
     if(route==='home') await home();
@@ -1442,6 +1443,62 @@ async function home(){
 }
 
 
+// Dynamic public messages use exact dates, independently of first-use/account progress.
+let dailyAbortV583=null,dailyCanvasesV583=[];
+function closeDailyReaderV583(){
+ if(dailyAbortV583){dailyAbortV583.abort();dailyAbortV583=null}
+ for(const c of dailyCanvasesV583){c.width=0;c.height=0;c.remove()}dailyCanvasesV583=[];
+}
+function shiftDailyV583(date,days){const d=new Date(date+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10)}
+async function calendarDailyV583(kind,params,ticket){
+ const api=window.NH7PublicDailyV583;if(!api)return null;
+ const controller=new AbortController();dailyAbortV583=controller;
+ const today=api.localDate();let date=typeof params.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(params.date)?params.date:today;
+ try{api.position('word',date,null)}catch{date=today}
+ const button=(label,d,disabled=false)=>`<button type="button" class="secondary-btn" data-go="daily" data-params='${html(JSON.stringify({tab:kind,date:d}))}' ${disabled?'disabled':''}>${html(label)}</button>`;
+ const failure=()=>({markup:card(kind==='word'?tr('dailyWord'):tr('faithProclamation'),'<p role="status">'+html(l223('پیام این روز در دسترس نیست. دوباره تلاش کنید.','The message for this date is unavailable. Try again.','Poruka za ovaj datum nije dostupna. Pokušajte ponovno.'))+'</p>'+button(l223('تلاش دوباره','Try again','Pokušaj ponovno'),date))});
+ try{
+  let row=await api.read(kind,state.lang,date,{signal:controller.signal});routeCheckWave6(ticket);
+  if(row===null)return null; // Only an absent or not-yet-configured series before activation.
+  // Legacy notification links with day numbers choose the day in the current calendar/cycle.
+  const day=Number(params.day);
+  if(row.status==='ready'&&!params.date&&Number.isInteger(day)&&day>=1&&day<=row.position.total&&day!==row.position.day){
+   if(kind==='word'){const d=new Date(Date.UTC(2021,0,day));date=today.slice(0,4)+d.toISOString().slice(4,10)}
+   else date=shiftDailyV583(date,day-row.position.day);
+   row=await api.read(kind,state.lang,date,{signal:controller.signal});routeCheckWave6(ticket);
+   if(!row)return failure();
+  }
+  const heading=kind==='word'?tr('dailyWord'):tr('faithProclamation');
+  const label=new Intl.DateTimeFormat(({fa:'fa-IR',en:'en-GB',hr:'hr-HR'}[state.lang]||'en-GB')+'-u-ca-gregory',{weekday:'long',year:'numeric',month:'long',day:'numeric',timeZone:'UTC'}).format(new Date(date+'T00:00:00Z'));
+  const prev=shiftDailyV583(date,-1),next=shiftDailyV583(date,1);
+  const nav='<div class="button-row daily-nav">'+button(tr('previousDay'),prev,prev<'2020-01-01'||(kind==='faith'&&row.anchor&&prev<row.anchor))+button(tr('today'),today)+button(tr('nextDay'),next,next>'2100-12-31')+'</div>';
+  if(row.status==='not_started')return {markup:nav+card(heading,'<p role="status">'+html(l223('چرخهٔ اعلان ایمان هنوز آغاز نشده است.','The faith proclamation cycle has not started yet.','Ciklus proglasa vjere još nije započeo.'))+'</p>')};
+  const key='nh7_daily_done_v583:'+row.kind+':'+row.language+':'+row.version+':'+row.position.cycle+':'+row.position.day;
+  const done=localStorage.getItem(key)==='1';
+  return {row,markup:nav+card(heading,'<time datetime="'+html(date)+'">'+html(label)+'</time><p><span class="badge" data-daily-position583>'+html(tr('day')+' '+localNum(row.position.day)+' / '+localNum(row.position.total))+'</span></p><p class="muted">'+html(l223('متن و دعای اصلی بدون تغییر در نسخهٔ تصویری.','Original text and prayer preserved in the visual edition.','Izvorni tekst i molitva očuvani u vizualnom izdanju.'))+'</p><div class="button-row"><button type="button" class="primary-btn" data-daily-read583>'+html(l223('مطالعهٔ پیام','Read message','Čitaj poruku'))+'</button><button type="button" class="secondary-btn" data-daily-zoom583 hidden style="display:none">'+html(l223('بزرگ‌نمایی','Zoom','Povećaj'))+'</button></div><p role="status" data-daily-status583></p><div data-daily-pages583 style="overflow:auto;max-width:100%;border-radius:8px"></div><button type="button" class="secondary-btn" data-daily-done583 hidden style="display:none">'+html(done?tr('dailyCompleted'):tr('completeDay'))+'</button>','nh7-daily583')};
+ }catch(e){routeCheckWave6(ticket);return failure()}
+}
+function bindDailyReaderV583(row,ticket){
+ const host=view.querySelector('.nh7-daily583'),read=host?.querySelector('[data-daily-read583]'),target=host?.querySelector('[data-daily-pages583]'),status=host?.querySelector('[data-daily-status583]'),zoom=host?.querySelector('[data-daily-zoom583]'),done=host?.querySelector('[data-daily-done583]'),controller=dailyAbortV583;
+ const current=()=>{try{routeCheckWave6(ticket);return !!host?.isConnected&&!controller?.signal.aborted}catch{return false}};
+ if(!read||!target||!status||!zoom||!done||!controller)return;
+ let busy=false,large=false;
+ read.onclick=async()=>{
+  if(busy||!current())return;busy=true;read.disabled=true;status.textContent=l223('در حال آماده‌سازی متن…','Preparing the text…','Priprema teksta…');
+  try{
+   const mod=await import('./nh7-daily-source-reader-v583.mjs');if(!current())return;
+   const canvases=await mod.renderSource(row,{signal:controller.signal});
+   if(!current()){mod.disposeCanvases(canvases);return}
+   dailyCanvasesV583=canvases;
+   canvases.forEach((c,i)=>c.setAttribute('aria-label',l223('صفحهٔ تصویری','Visual page','Vizualna stranica')+' '+localNum(i+1)));
+   target.replaceChildren(...canvases);status.textContent='';read.hidden=true;read.style.display='none';zoom.hidden=false;zoom.style.display='';done.hidden=false;done.style.display='';
+  }catch(e){if(current()){status.textContent=l223('متن اصلی در دسترس نیست؛ دوباره تلاش کنید.','The original text is unavailable; try again.','Izvorni tekst nije dostupan; pokušajte ponovno.');read.disabled=false}}
+  finally{busy=false}
+ };
+ zoom.onclick=()=>{if(!current())return;large=!large;for(const c of dailyCanvasesV583){c.style.width=large?'160%':'100%';c.style.maxWidth=large?'none':'720px'}zoom.textContent=large?l223('اندازهٔ عادی','Normal size','Normalna veličina'):l223('بزرگ‌نمایی','Zoom','Povećaj')};
+ done.onclick=()=>{if(!current()||!dailyCanvasesV583.length)return;const key='nh7_daily_done_v583:'+row.kind+':'+row.language+':'+row.version+':'+row.position.cycle+':'+row.position.day;if(localStorage.getItem(key)!=='1'){localStorage.setItem(key,'1');saveProgressCloud(key,{done:true,at:new Date().toISOString()}).catch(console.warn);addPoints(3,'daily_1')}done.textContent=tr('dailyCompleted')};
+}
+
 async function fetchDynamicDailyItem(contentType,day){
   // Always ask Supabase for the newest saved version. Do not keep stale daily
   // content in memory or the browser HTTP cache after an admin edit.
@@ -1462,11 +1519,14 @@ async function daily(params={}){
   if(params.tab) state.dailyTab = params.tab;
   const tabs=[['word',tr('dailyWord')],['faith',tr('faithProclamation')],['juice',tr('dailyJuice')],['gratitude',tr('gratitudeCourse')]];
   let out=`<div class="tabs">${tabs.map(([id,label])=>`<button class="tab ${state.dailyTab===id?'active':''}" data-dailytab="${id}">${html(label)}</button>`).join('')}</div>`;
-  if(state.dailyTab==='word') out += await renderDailyType('data/daily/daily_word_365.json','message','prayer','word',null,params);
-  if(state.dailyTab==='faith') out += await renderDailyType('data/daily/faith_proclamations_365.json','proclamation',null,'faith',null,params);
+  let calendar=null;
+  if(['word','faith'].includes(state.dailyTab))calendar=await calendarDailyV583(state.dailyTab,params,routeViewTicketWave6);
+  if(calendar)out+=calendar.markup;
+  if(!calendar&&state.dailyTab==='word') out += await renderDailyType('data/daily/daily_word_365.json','message','prayer','word',null,params);
+  if(!calendar&&state.dailyTab==='faith') out += await renderDailyType('data/daily/faith_proclamations_365.json','proclamation',null,'faith',null,params);
   if(state.dailyTab==='juice') out += await renderDailyType('data/daily/daily_juice_365.json','message','prayer','juice','actionStep',params);
   if(state.dailyTab==='gratitude') out += await renderGratitude();
-  routeCheckWave6(routeViewTicketWave6);view.innerHTML=out;
+  routeCheckWave6(routeViewTicketWave6);view.innerHTML=out;if(calendar?.row)bindDailyReaderV583(calendar.row,routeViewTicketWave6);
 }
 async function renderDailyType(path, mainKey, prayerKey, type, extraKey, params={}){
   const routeViewTicketWave6=routeTicketWave6();
