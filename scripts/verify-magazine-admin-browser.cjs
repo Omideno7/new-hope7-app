@@ -52,7 +52,65 @@ async function handler({route,req,url,name,body}){
  await aa('load').click();await page.waitForFunction(()=>!document.querySelector('[data-mag-verify=fa]')?.disabled);mode='verified';page.once('dialog',d=>d.accept());await verify().click();await page.waitForFunction(()=>document.querySelector('#nh7MagazineAdminV582 [role=status]')?.textContent.includes('Original verified; not published'));assert.equal(verifies.length,5);assert.equal(await ff('fa','published').isDisabled(),false);assert.equal(await ff('fa','published').isChecked(),false);assert.equal(records[0].issues[0].published,false);
  // Logout while the gateway response is held cannot reintroduce an owner draft.
  records[0].issues[0].verified=false;await aa('load').click();await verify().waitFor();mode='held';page.once('dialog',d=>d.accept());await verify().click();for(let i=0;i<50&&!releaseVerify;i++)await new Promise(r=>setTimeout(r,20));assert.ok(releaseVerify);await page.evaluate(()=>logout());await rr.waitFor({state:'detached'});releaseVerify();releaseVerify=null;assert.equal(verifies.length,6);assert.equal(await page.locator('#nh7MagazineAdminV582').count(),0);
- await test.close();
+ await test.close();await verifyDailyAdmin(browser);
  console.log('PASS actual stable magazine verification: shipped off; test-only gateway, three layouts/languages, unchanged saved draft, exact receipt + authoritative readback, stale/cancel/route exit, no automatic publication or retry.');
  console.log('PASS actual stable magazine Admin: owner-only explicit load; local fingerprint/no upload; three locale draft preservation; cancel, atomic save/readback, verified publication only, stale revision, restricted access.');
  }finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});
+
+// Actual Admin daily update entry point: only synthetic owner RPCs. Original
+// files optional, never uploaded. SQL canonical digest independently calculated.
+async function verifyDailyAdmin(browser){
+ const {PGlite}=await import('@electric-sql/pglite').catch(()=>({PGlite:require('@electric-sql/pglite').PGlite}));
+ const db=new PGlite();await db.waitReady;
+ const dir=process.env.NH7_DAILY_READER_FIXTURE,real=dir&&fs.existsSync(path.join(dir,'daily-word-fa.admin.review.json'));
+ const pdf=real?fs.readFileSync(path.join(dir,'devotional-title-only.compact.review.pdf')):Buffer.from('%PDF-1.7\nDaily fixture');
+ const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
+ const manifest=real?JSON.parse(fs.readFileSync(path.join(dir,'daily-word-fa.admin.review.json'))):{contract:583,kind:'word',language:'fa',sha:sha(pdf),bytes:pdf.length,pages:365,width_mpt:595320,height_mpt:841920,items:Array.from({length:365},(_,i)=>({day:i+1,segments:[{p:i+1,rect:[1000,2000,500000,800000]}]}))};
+ const prior='10000000-0000-4000-8000-000000000001',draft='10000000-0000-4000-8000-000000000002',faith='10000000-0000-4000-8000-000000000003';
+ const record={contract:583,revision:1,active_version:prior,draft:null};let reads=0,stages=0,activates=0,discards=0,mode='ok',held=null;
+ const handler=async({route,name,body,req})=>{
+  if(!['nh7_admin_daily_status_v583','nh7_admin_stage_daily_word_v583','nh7_admin_activate_daily_v583','nh7_admin_discard_daily_word_v583'].includes(name))return false;
+  assert.ok(req.headers().authorization?.startsWith('Bearer '));assert.equal(req.headers().cookie,undefined);
+  if(name.endsWith('status_v583')){reads++;assert.deepEqual(Object.keys(body).sort(),['p_kind','p_lang']);const row=body.p_kind==='faith'?{contract:583,revision:1,active_version:faith,draft:null}:body.p_lang==='fa'?record:{contract:583,revision:0,active_version:null,draft:null};await route.fulfill({json:row});return true}
+  if(name.includes('stage_daily')){stages++;assert.equal(body.p_lang,'fa');assert.equal(body.p_expected_revision,record.revision);assert.equal(record.draft,null);assert.deepEqual(Object.keys(body).sort(),['p_bytes','p_expected_revision','p_height','p_items','p_lang','p_pages','p_sha','p_width']);assert.deepEqual(body.p_items,manifest.items);
+   const canonical=(await db.query('select $1::jsonb::text as value',[JSON.stringify(body.p_items)])).rows[0].value;
+   const digest=sha(canonical);record.draft={version:draft,sha:body.p_sha,bytes:body.p_bytes,pages:body.p_pages,width_mpt:body.p_width,height_mpt:body.p_height,anchor:null,manifest_sha:digest,verified:false};
+   if(mode==='held'){await new Promise(r=>held=r);try{await route.fulfill({status:409,json:{}})}catch{}return true}
+   await route.fulfill({json:{contract:583,version:draft,revision:record.revision,manifest_sha:mode==='bad'?'f'.repeat(64):digest,entries:365,verified:false}});return true}
+  if(name.includes('activate_daily')){activates++;assert.equal(body.p_kind,'word');assert.equal(body.p_lang,'fa');assert.equal(body.p_revision,record.revision);assert.equal(record.draft.verified,true);assert.equal(body.p_version,record.draft.version);assert.equal(body.p_manifest_sha,record.draft.manifest_sha);record.active_version=record.draft.version;record.draft=null;record.revision++;await route.fulfill({json:{contract:583,version:record.active_version,revision:record.revision}});return true}
+  discards++;assert.equal(body.p_lang,'fa');assert.equal(body.p_revision,record.revision);assert.equal(body.p_version,record.draft.version);record.draft=null;await route.fulfill({json:true});return true
+ };
+ const c=await browser.newContext({serviceWorkers:'block',viewport:{width:390,height:844},reducedMotion:'reduce'});try{
+  await f.seed(c);const calls=await f.intercept(c,base,{delay:handler});const p=await c.newPage();p.setDefaultTimeout(15000);p.on('pageerror',e=>console.log('DAILY PAGE ERROR',e.message));
+  await p.goto(base+'/admin-v239-stable.html');await p.waitForFunction(()=>window.NH7AdminAuthorityWave3?.snapshot().is_owner&&window.NH7_ADMIN_SERMON_INTEGRITY_VERSION);await p.evaluate(()=>setTab('dailycontent'));
+  const root=p.locator('#nh7DailyAdminV583'),act=a=>root.locator('#nh7-daily-'+a),msg=()=>root.locator('[role=status]');
+  await root.waitFor();assert.equal(reads,0);await act('open').click();assert.equal(reads,0);await act('load').click();await act('pdf').waitFor();
+  const choose=async(m=manifest,b=pdf)=>{await p.waitForFunction(()=>document.querySelector('#nh7-daily-pdf')?.disabled===false);await act('pdf').setInputFiles({name:'review.pdf',mimeType:'application/pdf',buffer:b});await root.getByText('review.pdf',{exact:true}).waitFor();await p.waitForFunction(()=>document.querySelector('#nh7-daily-manifest')?.disabled===false);await act('manifest').setInputFiles({name:'review.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(m))});};
+  // Invalid manifest or mismatched local PDF never reaches any write.
+  await choose({...manifest,items:manifest.items.slice(1)});await p.waitForFunction(()=>document.querySelector('#nh7DailyAdminV583 [role=status]')?.textContent.includes('Operation not confirmed'));assert.equal(await act('stage').isDisabled(),true);assert.equal(stages,0);
+  await choose({...manifest,sha:'a'.repeat(64)});await root.getByText('365 valid days',{exact:true}).waitFor();assert.equal(await act('stage').isDisabled(),true);
+  await choose();await p.waitForFunction(()=>document.querySelector('#nh7-daily-stage')?.disabled===false);assert.equal(stages,0);
+  for(const [l,w] of [['fa',390],['hr',820],['en',1180]]){await p.setViewportSize({width:w,height:844});await p.evaluate(l=>setLang(l),l);await p.waitForFunction(l=>document.querySelector('#nh7DailyAdminV583 h3')?.textContent.includes({fa:'پیام‌های روزانه',hr:'Dnevna riječ',en:'Daily Word'}[l]),l);assert.equal(await act('stage').isDisabled(),false);assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1))}
+  p.once('dialog',d=>d.dismiss());await act('stage').click();assert.equal(stages,0);
+  p.once('dialog',d=>d.accept());await act('stage').click();await p.waitForFunction(()=>document.querySelector('#nh7DailyAdminV583 [role=status]')?.textContent.includes('Draft saved and confirmed'));
+  assert.equal(stages,1);assert.equal(record.active_version,prior);assert.equal(await act('verify').isDisabled(),true);assert.equal(await act('activate').isDisabled(),true);assert.equal(activates,0);
+  const out=process.env.NH7_DAILY_ADMIN_OUT;if(out){fs.mkdirSync(out,{recursive:true});await p.evaluate(()=>setLang('fa'));await p.waitForFunction(()=>document.querySelector('#nh7DailyAdminV583 h3')?.textContent.includes('پیام‌های روزانه'));assert.ok((await msg().textContent()).includes('پیش‌نویس ذخیره و تأیید شد'));await root.screenshot({path:path.join(out,'admin-daily-fa.png')});await p.evaluate(()=>setLang('en'));await p.waitForFunction(()=>document.querySelector('#nh7DailyAdminV583 h3')?.textContent.includes('Daily Word'))}
+  // Only external trusted attestation + separate owner confirmation can activate.
+  record.draft.verified=true;await act('load').click();await p.waitForFunction(()=>document.querySelector('#nh7-daily-activate')?.disabled===false);
+  p.once('dialog',d=>d.dismiss());await act('activate').click();assert.equal(activates,0);
+  p.once('dialog',d=>d.accept());await act('activate').click();await p.waitForFunction(()=>document.querySelector('#nh7DailyAdminV583 [role=status]')?.textContent.includes('activated and confirmed'));assert.equal(activates,1);assert.equal(record.active_version,draft);assert.equal(record.revision,2);
+  // Faith status is read only; never exposes a stage/activate/discard/replace action.
+  await act('kind').selectOption('faith');await act('load').click();await root.getByText(/All 435 proclamations/).waitFor();for(const a of ['stage','activate','discard','pdf'])assert.equal(await act(a).count(),0);
+  // Ambiguous stage receipt is stale until re-read; discard then preserves active version.
+  await act('kind').selectOption('word');await act('load').click();await act('pdf').waitFor();
+  // Distinct valid draft id from active edition during next version.
+  record.active_version=prior;await act('load').click();await act('pdf').waitFor();await choose();await p.waitForFunction(()=>document.querySelector('#nh7-daily-stage')?.disabled===false);mode='bad';p.once('dialog',d=>d.accept());await act('stage').click();await p.waitForFunction(()=>document.querySelector('#nh7DailyAdminV583 [role=status]')?.textContent.includes('Operation not confirmed'));assert.equal(stages,2);assert.equal(await act('stage').isDisabled(),true);
+  p.once('dialog',d=>d.accept());await act('load').click();await act('discard').waitFor();p.once('dialog',d=>d.accept());await act('discard').click();await p.waitForFunction(()=>document.querySelector('#nh7DailyAdminV583 [role=status]')?.textContent.includes('Only the draft was discarded'));assert.equal(discards,1);assert.equal(record.active_version,prior);
+  // Route exit during a write never falsely confirms or retries. Read back before another write.
+  await choose();await p.waitForFunction(()=>document.querySelector('#nh7-daily-stage')?.disabled===false);mode='held';p.once('dialog',d=>d.accept());await act('stage').click();for(let i=0;i<100&&!held;i++)await new Promise(r=>setTimeout(r,20));assert.ok(held);await p.evaluate(()=>setTab('overview'));await root.waitFor({state:'detached'});held();await p.evaluate(()=>setTab('dailycontent'));await root.waitFor();await p.waitForFunction(()=>document.querySelector('#nh7-daily-stage')?.disabled===true);assert.equal(stages,3);
+  assert.equal(calls.filter(x=>x.path.includes('/storage/v1/object/')&&x.method==='POST').length,0);
+  await c.close();
+  const restricted=await browser.newContext({serviceWorkers:'block'});await f.seed(restricted,'delegate');const r=await f.intercept(restricted,base,{role:'delegate',delay:handler});const d=await restricted.newPage();await d.goto(base+'/admin-v239-stable.html');await d.waitForSelector('.nh7-rbac-shell');assert.equal(await d.locator('#nh7DailyAdminV583').count(),0);assert.equal(r.filter(x=>x.path.includes('daily_status_v583')).length,0);await restricted.close();
+  console.log('PASS actual annual Daily Word Admin: owner-only, 365 manifest and local PDF match including independent PGlite digest, no upload, explicit CAS stage/readback, external verification, separate activate, Faith435 read-only, stale receipt/discard/route exit, mobile/three locales'+(real?' with actual owner PDF':''));
+ }finally{await c.close();await db.close()}
+}

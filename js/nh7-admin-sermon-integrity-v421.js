@@ -431,7 +431,152 @@ document.addEventListener('click',ev=>{const n=ev.target.closest?.('[data-nh7-la
 },true);
 window.addEventListener('nh7-admin-clear-wave3',()=>{magazineEditor.verifyAbort?.abort();magazineEditor=newMagazineEditor()});
 window.addEventListener('nh7-admin-access-wave3',()=>{if(!isOwner()){magazineEditor.verifyAbort?.abort();magazineEditor=newMagazineEditor()}});
-function wrappedRenderDailyContent(){return magazineCard()+originalRenderDailyContent.apply(this,arguments)}
+// Annual Daily Word editor: explicit owner-only status, local source matching,
+// CAS draft, independent attestation, then separately confirmed activation.
+// Faith has a read-only status; its initial service import is not an edit path.
+const DAILY_ADMIN_VERIFY_ENABLED=false; // No approved isolated daily verifier deployed.
+const DAILY_ADMIN_LIMIT=524288,DAILY_PDF_LIMIT=20971520;
+const newDailyAdmin=()=>({generation:null,open:false,kind:'word',language:'fa',status:null,manifest:null,pdf:null,busy:false,stale:false,message:'',abort:null});
+let dailyAdminEditor=newDailyAdmin();
+function resetDailyAdmin(){dailyAdminEditor.abort?.abort();dailyAdminEditor=newDailyAdmin()}
+function currentDailyAdmin(){const a=authority();if(!a?.is_owner||a.mode!=='owner'||dailyAdminEditor.generation!==a.generation)resetDailyAdmin();if(a?.is_owner&&a.mode==='owner')dailyAdminEditor.generation=a.generation;return dailyAdminEditor}
+const dailyAdminAlive=e=>isOwner()&&e===dailyAdminEditor&&authority().generation===e.generation&&typeof activeTab!=='undefined'&&activeTab==='dailycontent';
+const dailyKeys=(o,keys)=>!!o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).sort().join(',')===keys.split(',').sort().join(',');
+const dailyInt=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max;
+const dailyMeta=o=>MAG_SHA.test(o?.sha||'')&&dailyInt(o.bytes,10,DAILY_PDF_LIMIT)&&dailyInt(o.pages,1,1000)&&dailyInt(o.width_mpt,100000,2000000)&&dailyInt(o.height_mpt,100000,2000000);
+const dailySame=(a,b)=>['sha','bytes','pages','width_mpt','height_mpt'].every(k=>a?.[k]===b?.[k]);
+function parseDailyAdminStatus(raw,kind){
+ if(!dailyKeys(raw,'contract,revision,active_version,draft')||raw.contract!==583||!dailyInt(raw.revision,0,2147483647)||!(raw.active_version===null||validId(raw.active_version))||(raw.revision===0)!==(raw.active_version===null))throw Error('daily_status_contract');
+ const d=raw.draft;
+ if(d!==null&&(!dailyKeys(d,'version,sha,bytes,pages,width_mpt,height_mpt,anchor,manifest_sha,verified')||!validId(d.version)||d.version===raw.active_version||!dailyMeta(d)||!MAG_SHA.test(d.manifest_sha||'')||typeof d.verified!=='boolean'||(kind==='word'?d.anchor!==null:typeof d.anchor!=='string'||!/^20\d\d-\d\d-\d\d$|^2100-\d\d-\d\d$/.test(d.anchor))))throw Error('daily_draft_contract');
+ return raw;
+}
+async function parseDailyAdminManifest(file,language){
+ if(!file||file.size<10||file.size>DAILY_ADMIN_LIMIT)throw Error('daily_manifest_size');
+ const m=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer()));
+ if(!dailyKeys(m,'contract,kind,language,sha,bytes,pages,width_mpt,height_mpt,items')||m.contract!==583||m.kind!=='word'||m.language!==language||!dailyMeta(m)||!Array.isArray(m.items)||m.items.length!==365)throw Error('daily_manifest_contract');
+ const items=m.items.map((row,i)=>{
+  if(!dailyKeys(row,'day,segments')||row.day!==i+1||!Array.isArray(row.segments)||!dailyInt(row.segments.length,1,4))throw Error('daily_manifest_day');
+  let prior=0;return {day:row.day,segments:row.segments.map(s=>{
+   if(!dailyKeys(s,'p,rect')||!dailyInt(s.p,prior+1,m.pages)||!Array.isArray(s.rect)||s.rect.length!==4||!s.rect.every((n,i)=>dailyInt(n,0,i%2?m.height_mpt:m.width_mpt))||s.rect[2]<=s.rect[0]||s.rect[3]<=s.rect[1])throw Error('daily_manifest_segment');
+   prior=s.p;return {p:s.p,rect:[...s.rect]};
+  })};
+ });
+ // Numeric-only exact PostgreSQL jsonb text serialization (key lengths in this schema
+ // have a fixed order); no arbitrary strings or keys are included in this digest.
+ const canonical=JSON.stringify(items).replace(/[:,]/g,c=>c+' ');
+ const raw=new TextEncoder().encode(canonical);if(raw.length>DAILY_ADMIN_LIMIT)throw Error('daily_manifest_size');
+ const manifest_sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',raw)),b=>b.toString(16).padStart(2,'0')).join('');
+ return Object.freeze({...m,items,manifest_sha});
+}
+const dailyAdminMessage=code=>({
+ checking:label('در حال بررسی…','Checking…','Provjera…'),
+ unconfirmed:label('عملیات تأیید نشد؛ وضعیت را دوباره بررسی کنید.','Operation not confirmed; check status again.','Operacija nije potvrđena; ponovno provjerite stanje.'),
+ staged:label('پیش‌نویس ذخیره و تأیید شد؛ نسخهٔ فعال تغییر نکرد.','Draft saved and confirmed; active edition unchanged.','Nacrt spremljen i potvrđen; aktivno izdanje nepromijenjeno.'),
+ activated:label('نسخهٔ جدید فعال و تأیید شد.','New edition activated and confirmed.','Novo izdanje aktivirano i potvrđeno.'),
+ discarded:label('فقط پیش‌نویس حذف شد.','Only the draft was discarded.','Odbačen je samo nacrt.')
+})[code]||'';
+const dailyAdminNumber=(n,d=0)=>new Intl.NumberFormat(({fa:'fa-IR',en:'en-GB',hr:'hr-HR'})[typeof lang==='string'?lang:'en']||'en-GB',{minimumFractionDigits:d,maximumFractionDigits:d,useGrouping:false}).format(n);
+const dailyAdminId=v=>v.slice(0,6)+'…'+v.slice(-6);
+const dailyMatch=e=>e.manifest&&e.pdf&&e.manifest.sha===e.pdf.sha&&e.manifest.bytes===e.pdf.bytes;
+const dailyCanStage=e=>e.status&&!e.status.draft&&e.kind==='word'&&!e.stale&&!e.busy&&dailyMatch(e);
+const dailyCanActivate=e=>e.status?.draft?.verified===true&&e.kind==='word'&&!e.stale&&!e.busy;
+function dailyAdminCard(){
+ if(!isOwner())return '';const e=currentDailyAdmin(),disabled=e.busy?'disabled':'';
+ const b=(name,fa,en,hr,off=false)=>action('daily-'+name,label(fa,en,hr),'id="nh7-daily-'+name+'" '+(off?'disabled':''));
+ const status=e.status,d=status?.draft;
+ let body=b('open','مدیریت پیام‌های سالانه','Manage annual messages','Upravljaj godišnjim porukama');
+ if(e.open){
+  body='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px"><label>'+magCopy('مجموعه','Collection','Zbirka')+'<select id="nh7-daily-kind" '+disabled+'><option value="word" '+(e.kind==='word'?'selected':'')+'>'+magCopy('پیام روزانه · ۳۶۵','Daily Word · 365','Dnevna riječ · 365')+'</option><option value="faith" '+(e.kind==='faith'?'selected':'')+'>'+magCopy('اعلان ایمان · ۴۳۵','Faith proclamations · 435','Proglasi vjere · 435')+'</option></select></label><label>'+magCopy('زبان محتوا','Content language','Jezik sadržaja')+'<select id="nh7-daily-language" '+disabled+'>'+LANGS.map(l=>'<option value="'+l+'" '+(e.language===l?'selected':'')+'>'+escaped(languageName(l))+'</option>').join('')+'</select></label></div><div class="actions">'+b('load','بررسی وضعیت','Check status','Provjeri stanje',e.busy)+b('close','بستن','Close','Zatvori',e.busy)+'</div>';
+  if(e.message)body+='<p role="status" class="notice small">'+escaped(dailyAdminMessage(e.message))+'</p>';
+  if(status){
+   body+='<div class="request-card"><p>'+magCopy('نسخهٔ فعال','Active edition','Aktivno izdanje')+': '+(status.active_version?'<bdi dir="ltr">'+escaped(dailyAdminId(status.active_version))+'</bdi>':magCopy('هنوز تنظیم نشده','Not configured','Nije postavljeno'))+'</p><p>'+magCopy('شمارهٔ بازبینی','Revision','Revizija')+': '+dailyAdminNumber(status.revision)+'</p>';
+   if(d)body+='<p>'+magCopy('پیش‌نویس','Draft','Nacrt')+': <bdi dir="ltr">'+escaped(dailyAdminId(d.version))+'</bdi> · '+dailyAdminNumber(d.pages)+' '+magCopy('صفحه','pages','stranica')+' · ' +dailyAdminNumber(d.bytes/1048576,1)+' '+magCopy('مگابایت','MB','MB')+'</p><details id="nh7-daily-technical"><summary>'+magCopy('مشخصات فنی فایل','File details','Podaci datoteke')+'</summary><p style="overflow-wrap:anywhere" dir="ltr">SHA-256: '+escaped(d.sha)+'</p></details><p>'+ (d.verified?magCopy('تأیید مستقل سرور انجام شده','Independently verified by server','Neovisno potvrđeno na poslužitelju'):magCopy('در انتظار تأیید مستقل','Awaiting independent verification','Čeka neovisnu provjeru'))+'</p>';
+   body+='</div>';
+   if(e.kind==='faith')body+='<p class="notice">'+magCopy('همهٔ ۴۳۵ اعلان در یک چرخهٔ مستقل حفظ می‌شوند؛ این بخش قابل ویرایش یا انتشار مجدد نیست.','All 435 proclamations remain in one independent cycle; this panel cannot edit or republish them.','Svih 435 proglasa ostaje u jednom neovisnom ciklusu; uređivanje i ponovna objava nisu dopušteni.')+'</p>';
+   else if(d)body+='<div class="actions">'+(!d.verified?b('verify','تأیید امن هنوز در دسترس نیست','Secure verification not available yet','Sigurna provjera još nije dostupna',!DAILY_ADMIN_VERIFY_ENABLED):'')+b('activate','فعال‌سازی نسخهٔ تأییدشده','Activate verified edition','Aktiviraj provjereno izdanje',!dailyCanActivate(e))+b('discard','حذف فقط پیش‌نویس','Discard draft only','Odbaci samo nacrt',e.busy||e.stale)+'</div>';
+   else{
+    body+='<p class="muted small">'+magCopy('PDF بررسی‌شده و فهرست دقیق ۳۶۵ روز را انتخاب کنید. فقط مشخصات و مختصات پیش‌نویس ذخیره می‌شوند؛ فایل هنوز آپلود نمی‌شود و نسخهٔ فعال تغییر نمی‌کند.','Select the reviewed PDF and exact 365-day manifest. Only draft metadata and page regions are saved; no PDF upload or active-edition change.','Odaberite pregledani PDF i točan popis od 365 dana. Spremaju se samo metapodaci i regije nacrta; PDF i aktivno izdanje ne mijenjaju se.')+'</p><div style="display:grid;gap:8px"><label>'+magCopy('PDF اصلی','Original PDF','Izvorni PDF')+'<input id="nh7-daily-pdf" type="file" accept=".pdf,application/pdf" '+(e.busy||e.stale?'disabled':'')+'></label><p class="small" style="overflow-wrap:anywhere">'+escaped(e.pdf?.name||'')+'</p><label>'+magCopy('فهرست بررسی‌شدهٔ روزها (JSON)','Reviewed day manifest (JSON)','Pregledani popis dana (JSON)')+'<input id="nh7-daily-manifest" type="file" accept=".json,application/json" '+(e.busy||e.stale?'disabled':'')+'></label><p class="small">'+(e.manifest?magCopy('۳۶۵ روز معتبر','365 valid days','365 valjanih dana'):'')+'</p><p class="small" data-daily-match>'+ (dailyMatch(e)?magCopy('اثر انگشت و اندازهٔ PDF تطبیق دارد','PDF fingerprint and size match','Otisak i veličina PDF-a podudaraju se'):magCopy('هر دو فایل باید با هم مطابق باشند','Both files must match','Obje datoteke moraju se podudarati'))+'</p></div><div class="actions">'+b('stage','ذخیرهٔ پیش‌نویس بدون انتشار','Save draft without publishing','Spremi nacrt bez objave',!dailyCanStage(e))+'</div>';
+   }
+  }
+ }
+ return '<section id="nh7DailyAdminV583" data-daily-locale="'+escaped(typeof lang==='string'?lang:'en')+'" class="panel-card"><h3>'+magCopy('پیام‌های روزانه و اعلان ایمان','Daily Word & faith proclamations','Dnevna riječ i proglasi vjere')+'</h3><p class="muted small">'+magCopy('به‌روزرسانی سالانه بدون نسخهٔ جدید اپ، با حفظ نسخهٔ فعال.','Annual updates without a new app version, preserving the active edition.','Godišnje ažuriranje bez nove verzije aplikacije uz očuvanje aktivnog izdanja.')+'</p>'+body+'</section>';
+}
+function redrawDailyAdmin(e){if(!dailyAdminAlive(e))return;const root=document.getElementById('nh7DailyAdminV583');if(root)root.outerHTML=dailyAdminCard()}
+function dailyCancelLocal(e){return !e.manifest&&!e.pdf||confirm(label('فایل‌های انتخاب‌شده کنار گذاشته شوند؟','Discard selected local files?','Odbaciti odabrane lokalne datoteke?'))}
+async function dailyAdminOperation(e,work){
+ if(!dailyAdminAlive(e)||e.busy)return;const ctl=new AbortController(),bearer=token,kind=e.kind,language=e.language;
+ const current=()=>dailyAdminAlive(e)&&e.abort===ctl&&token===bearer&&e.kind===kind&&e.language===language&&!ctl.signal.aborted;
+ const check=()=>{if(!current())throw Error('daily_admin_cancelled')};
+ const stop=()=>ctl.abort(),checkRoute=()=>{if(!current())stop()};
+ e.abort=ctl;e.busy=true;e.message='checking';redrawDailyAdmin(e);
+ const observer=new MutationObserver(checkRoute);observer.observe(document.getElementById('adminApp'),{childList:true,subtree:true});window.addEventListener('nh7-admin-access-wave3',checkRoute);window.addEventListener('nh7-admin-clear-wave3',stop);window.addEventListener('pagehide',stop);
+ const timer=setTimeout(stop,40000);
+ let sent=false;
+ const rpc=async(name,body,write=false)=>{
+  check();if(typeof bearer!=='string'||!bearer||bearer.length>8192||navigator.onLine===false)throw Error('daily_admin_unavailable');
+  if(!['nh7_admin_daily_status_v583','nh7_admin_stage_daily_word_v583','nh7_admin_activate_daily_v583','nh7_admin_discard_daily_word_v583'].includes(name))throw Error('daily_rpc');
+  if(write)sent=true;const url=SUPABASE_URL+'/rest/v1/rpc/'+name;
+  const response=await fetch(url,{method:'POST',headers:{apikey:SUPABASE_KEY,Authorization:'Bearer '+bearer,'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:ctl.signal});check();
+  if(!response.ok||response.redirected||response.url&&response.url!==url||!response.body||!/^application\/json(?:;|$)/i.test(response.headers.get('content-type')||'')){await response.body?.cancel();throw Error('daily_admin_response')}
+  const reader=response.body.getReader(),out=new Uint8Array(8192);let size=0;
+  try{while(true){check();const {done,value}=await reader.read();if(done)break;if(size+value.length>out.length)throw Error('daily_admin_response');out.set(value,size);size+=value.length}}
+  finally{try{await reader.cancel()}catch(_){}}
+  check();return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(out.slice(0,size)));
+ };
+ const status=async()=>parseDailyAdminStatus(await rpc('nh7_admin_daily_status_v583',{p_kind:kind,p_lang:language}),kind);
+ try{await work({check,rpc,status});check()}
+ catch(_){if(e===dailyAdminEditor){e.stale=e.stale||sent;e.message='unconfirmed'}}
+ finally{clearTimeout(timer);observer.disconnect();window.removeEventListener('nh7-admin-access-wave3',checkRoute);window.removeEventListener('nh7-admin-clear-wave3',stop);window.removeEventListener('pagehide',stop);if(e.abort===ctl){e.abort=null;e.busy=false;if(dailyAdminAlive(e))redrawDailyAdmin(e)}}
+}
+const dailyRead=e=>dailyAdminOperation(e,async({status,check})=>{const r=await status();check();e.status=r;e.stale=false;e.manifest=null;e.pdf=null;e.message=''});
+async function dailyChoose(e,type,file){
+ if(!file||!dailyAdminAlive(e)||e.busy||e.stale||e.kind!=='word'||!e.status||e.status.draft)return;
+ e[type]=null;
+ await dailyAdminOperation(e,async({check})=>{
+  if(type==='manifest'){const m=await parseDailyAdminManifest(file,e.language);check();e.manifest=m}
+  else{if(!dailyInt(file.size,10,DAILY_PDF_LIMIT)||new TextDecoder().decode(await file.slice(0,5).arrayBuffer())!=='%PDF-')throw Error('daily_pdf');const sha=await digestMag(file);check();e.pdf={sha,bytes:file.size,name:String(file.name).slice(0,160)}}
+  e.message='';
+ });
+}
+const dailySameStatus=(a,b)=>a.revision===b.revision&&a.active_version===b.active_version&&JSON.stringify(a.draft)===JSON.stringify(b.draft);
+function dailyStage(e){
+ if(!dailyCanStage(e)||!confirm(label('پیش‌نویس ۳۶۵ پیام '+languageName(e.language)+' بدون انتشار ذخیره شود؟','Save the 365-message '+languageName(e.language)+' draft without publishing?','Spremiti nacrt od 365 poruka bez objave?')))return;
+ const initial=e.status,m=e.manifest;
+ void dailyAdminOperation(e,async({status,rpc,check})=>{
+  if(!dailySameStatus(await status(),initial)){e.stale=true;throw Error('daily_changed')}
+  const res=await rpc('nh7_admin_stage_daily_word_v583',{p_lang:e.language,p_expected_revision:initial.revision,p_sha:m.sha,p_bytes:m.bytes,p_pages:m.pages,p_width:m.width_mpt,p_height:m.height_mpt,p_items:m.items},true);
+  if(!dailyKeys(res,'contract,version,revision,manifest_sha,entries,verified')||res.contract!==583||!validId(res.version)||res.revision!==initial.revision||res.entries!==365||res.verified!==false||res.manifest_sha!==m.manifest_sha)throw Error('daily_stage_receipt');
+  const r=await status();check();if(r.revision!==initial.revision||r.active_version!==initial.active_version||r.draft?.version!==res.version||r.draft.verified!==false||r.draft.manifest_sha!==m.manifest_sha||!dailySame(r.draft,m))throw Error('daily_stage_readback');
+  e.status=r;e.manifest=null;e.pdf=null;e.message='staged';
+ });
+}
+function dailyChangeDraft(e,activate){
+ const initial=e.status,d=initial?.draft;if(e.kind!=='word'||!d||e.busy||e.stale||activate&&!dailyCanActivate(e))return;
+ if(!confirm((activate?label('این نسخهٔ تأییدشده فعال شود؟ نسخهٔ قبلی محفوظ می‌ماند.','Activate this verified edition? The previous edition is retained.','Aktivirati provjereno izdanje? Prethodno izdanje ostaje.'):label('فقط این پیش‌نویس حذف شود؟ نسخهٔ فعال دست‌نخورده می‌ماند.','Discard only this draft? The active edition is unchanged.','Odbaciti samo ovaj nacrt? Aktivno izdanje ostaje.'))+'\n'+languageName(e.language)+' · '+d.version))return;
+ void dailyAdminOperation(e,async({status,rpc,check})=>{
+  if(!dailySameStatus(await status(),initial)){e.stale=true;throw Error('daily_changed')}
+  const res=activate?await rpc('nh7_admin_activate_daily_v583',{p_kind:'word',p_lang:e.language,p_revision:initial.revision,p_version:d.version,p_manifest_sha:d.manifest_sha},true):await rpc('nh7_admin_discard_daily_word_v583',{p_lang:e.language,p_revision:initial.revision,p_version:d.version},true);
+  if(activate?(!dailyKeys(res,'contract,version,revision')||res.contract!==583||res.version!==d.version||res.revision!==initial.revision+1):res!==true)throw Error('daily_change_receipt');
+  const r=await status();check();if(r.draft!==null||r.active_version!==(activate?d.version:initial.active_version)||r.revision!==initial.revision+(activate?1:0))throw Error('daily_change_readback');
+  e.status=r;e.message=activate?'activated':'discarded';
+ });
+}
+document.addEventListener('change',ev=>{
+ const n=ev.target;if(!n.closest?.('#nh7DailyAdminV583'))return;const e=currentDailyAdmin();if(!dailyAdminAlive(e)||e.busy)return;
+ if(n.id==='nh7-daily-kind'||n.id==='nh7-daily-language'){
+  if(!dailyCancelLocal(e)){redrawDailyAdmin(e);return}const field=n.id==='nh7-daily-kind'?'kind':'language',allowed=field==='kind'?['word','faith']:LANGS;if(!allowed.includes(n.value))return;e[field]=n.value;e.status=null;e.stale=false;e.manifest=null;e.pdf=null;e.message='';redrawDailyAdmin(e);
+ }else if(n.id==='nh7-daily-pdf'||n.id==='nh7-daily-manifest')void dailyChoose(e,n.id.endsWith('pdf')?'pdf':'manifest',n.files?.[0]);
+});
+document.addEventListener('click',ev=>{
+ const n=ev.target.closest?.('[data-nh7-lang-action]');if(!n||!n.closest('#nh7DailyAdminV583'))return;ev.preventDefault();ev.stopPropagation();const e=currentDailyAdmin();if(!dailyAdminAlive(e)||e.busy)return;
+ const a=n.dataset.nh7LangAction;if(a==='daily-open'){e.open=true;redrawDailyAdmin(e)}else if(a==='daily-close'&&dailyCancelLocal(e)){resetDailyAdmin();redrawDailyAdmin(currentDailyAdmin())}else if(a==='daily-load'&&dailyCancelLocal(e))void dailyRead(e);else if(a==='daily-stage')dailyStage(e);else if(a==='daily-activate')dailyChangeDraft(e,true);else if(a==='daily-discard')dailyChangeDraft(e,false);
+},true);
+window.addEventListener('nh7-admin-clear-wave3',resetDailyAdmin);
+window.addEventListener('nh7-admin-access-wave3',()=>{if(!isOwner())resetDailyAdmin()});
+new MutationObserver(()=>{const root=document.getElementById('nh7DailyAdminV583');if(root&&root.dataset.dailyLocale!==document.documentElement.lang)redrawDailyAdmin(currentDailyAdmin())}).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
+
+function wrappedRenderDailyContent(){return dailyAdminCard()+magazineCard()+originalRenderDailyContent.apply(this,arguments)}
 
 function wrappedRenderSermons(){
   const html=originalRenderSermons.apply(this,arguments);
