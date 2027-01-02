@@ -10,6 +10,7 @@ window.__NH7_ADAPTIVE_LAYOUT_V570__=true;
 const VERSION='5.7.0';
 const MIN_SPLIT=768;
 let queued=false;
+const sidebarSources=new WeakMap();
 const view=()=>document.getElementById('view');
 const route=()=>history.state?.route||document.querySelector('.bottom-nav .nav-item.active')?.dataset?.route||'';
 
@@ -48,19 +49,14 @@ function cloneDataButton(source,extraClass='nh7-adaptive570-link'){
   for(const {name,value} of Array.from(source.attributes)){
     if(name==='aria-current')b.setAttribute(name,value);
   }
-  if(source.matches('.sermon-card-main'))b.textContent=source.querySelector('strong')?.textContent||source.textContent;else b.innerHTML=source.innerHTML;
+  b.innerHTML=source.innerHTML;
   if(source.classList.contains('active'))b.setAttribute('aria-current','page');
   b.removeAttribute('id');
   b.querySelectorAll('[id]').forEach(el=>el.removeAttribute('id'));
   b.addEventListener('click',event=>{
     event.preventDefault();
     event.stopPropagation();
-    if(source.matches('.sermon-card-main')){
-      const context=window.NH7UserContextWave6,actor=context?.identity(),id=source.closest('[data-sermon-card]')?.dataset.sermonCard,item=window.__sermonMap?.[id];
-      if(!item||!source.isConnected)return;
-      Promise.resolve(window.NH7_AUDIO_CLASSIC_V400?.playItem(item)).then(()=>{if(source.isConnected&&route()==='audio'&&(!actor||context.current(actor))&&String(window.NH7_AUDIO_CLASSIC_V400?.getState().current?.id)===id)window.NH7_MEDIA_PLAYER_V500?.setExpanded(true)}).catch(error=>console.warn('[NH7 audio selection]',error));return;
-    }
-    source.click();
+    if(source.isConnected)source.click();
   });
   return b;
 }
@@ -76,25 +72,24 @@ function sidebarTitle(r){
 function collectNavSources(root,r){
   if(r==='bible')return [...root.querySelectorAll('[data-batch2-master] button')];
   if(r==='daily')return [...root.querySelectorAll('[data-dailytab]')];
-  if(r==='audio')return [...root.querySelectorAll('.nh7al500-chips button,.sermon-card-main')];
+  // Categories only. Canonical recording cards remain in the detail pane.
+  if(r==='audio')return [...root.querySelectorAll('.nh7al500-chips button[data-al-chip]')];
   return [];
 }
 
 function sourceSignature(sources,r){
   return r+'|'+sources.map(source=>{
-    if(source.matches('.sermon-card-main'))return 'item:'+source.closest('[data-sermon-card]').dataset.sermonCard+'|'+source.querySelector('strong')?.textContent;
     const data=Array.from(source.attributes).filter(a=>a.name.startsWith('data-')).map(a=>a.name+'='+a.value).sort().join('&');
     return data+'|'+String(source.textContent||'').replace(/\s+/g,' ').trim()+'|'+(source.classList.contains('active')?'1':'0');
   }).join('||');
 }
 
-function buildSidebar(root,r){
-  const sources=collectNavSources(root,r);
+function buildSidebar(root,r,sources=collectNavSources(root,r),signature=sourceSignature(sources,r)){
   if(!sources.length)return null;
   const aside=document.createElement('aside');
   aside.className='nh7-adaptive570-sidebar';
   aside.setAttribute('aria-label',sidebarTitle(r));
-  aside.dataset.nh7Signature=sourceSignature(sources,r);
+  aside.dataset.nh7Signature=signature;sidebarSources.set(aside,sources);
   const head=document.createElement('div');
   head.className='nh7-adaptive570-head';
   head.textContent=sidebarTitle(r);
@@ -131,15 +126,18 @@ function enhance(){
     const old=layout.querySelector(':scope > .nh7-adaptive570-sidebar');
     const main=layout.querySelector(':scope > .nh7-adaptive570-main');
     if(old&&main){
-      const fresh=buildSidebar(main,r);
-      if(fresh&&fresh.dataset.nh7Signature!==old.dataset.nh7Signature)old.replaceWith(fresh);
+      const sources=collectNavSources(main,r);
+      if(!sources.length){unwrap(root);document.documentElement.classList.remove('batch2-audio-split');return}
+      const signature=sourceSignature(sources,r),previous=sidebarSources.get(old)||[];
+      // Do not create detached clones/listeners on unrelated content mutations.
+      if(signature!==old.dataset.nh7Signature||sources.length!==previous.length||sources.some((source,i)=>source!==previous[i]))old.replaceWith(buildSidebar(main,r,sources,signature));
       detailPresentation(main,r);
       playerBounds(main,r);
     }
     return;
   }
 
-  const sidebar=buildSidebar(root,r);if(!sidebar)return;
+  const sidebar=buildSidebar(root,r);if(!sidebar){document.documentElement.classList.remove('batch2-audio-split');return}
   layout=document.createElement('div');layout.className='nh7-adaptive570-layout';
   const main=document.createElement('div');main.className='nh7-adaptive570-main';
   const children=Array.from(root.childNodes);

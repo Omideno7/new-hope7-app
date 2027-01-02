@@ -39,7 +39,13 @@ html.nh7-platform-native,html.nh7-platform-native body {height:100%;overflow:hid
 .nh7p500-full .batch2-playback-controls{position:sticky;top:0;z-index:8;background:var(--nh7p-bg);padding-block:8px}
 @media(min-width:768px) and (min-height:500px){
  .nh7-adaptive570-main [data-batch2-master],.nh7-adaptive570-main[data-batch2-detail=daily] .tabs:has(>[data-dailytab]),.nh7-adaptive570-main .nh7al500-chips{display:none!important}
- .nh7-adaptive570-main[data-batch2-detail=audio] .sermon-list{display:none!important}
+ /* Keep recording cards and their canonical controls in the detail pane. */
+ .nh7-adaptive570-main[data-batch2-detail=audio] .sermon-card-main{min-height:48px!important}
+ .nh7-adaptive570-main[data-batch2-detail=audio] .sermon-card-copy>strong{font-size:.86rem!important;line-height:1.55!important;white-space:normal!important;overflow-wrap:anywhere}
+ .nh7-adaptive570-main[data-batch2-detail=audio] .sermon-card-copy>small{font-size:.72rem!important;line-height:1.4!important}
+ .nh7-adaptive570-main[data-batch2-detail=audio] .nh7al500-row-actions button{width:44px;min-height:44px}
+ .nh7-adaptive570-main[data-batch2-detail=audio] .sermon-card.nh7al500-open .sermon-card-actions{position:static!important;inset:auto!important;flex-wrap:wrap;box-shadow:none}
+ .nh7-adaptive570-main[data-batch2-detail=audio] .sermon-card-actions button{min-height:44px}
  .nh7-adaptive570-sidebar button{min-height:44px!important}
  .nh7-step-back{position:static!important;inset:auto!important;margin-block-end:12px}
  html.batch2-audio-split .nh7p500-full{inset:auto!important;left:var(--batch2-player-left)!important;top:var(--batch2-player-top)!important;width:var(--batch2-player-width)!important;height:var(--batch2-player-height)!important;border-radius:16px;z-index:1800}
@@ -62,3 +68,7 @@ html.nh7-platform-native,html.nh7-platform-native body {height:100%;overflow:hid
 }
 
 .batch2-quick-flow button{min-height:44px}
+
+@media (min-width:768px) and (max-width:1023px) and (min-height:500px){
+ .nh7-adaptive570-main[data-batch2-detail=audio] .sermon-list{grid-template-columns:minmax(0,1fr)!important}
+}
