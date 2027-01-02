@@ -23,5 +23,5 @@ def prior_batch4_bytes(p):
  assert hashlib.sha256(current).hexdigest()==r['after'],p
  return before4(p) if r['before'] is not None else current
 def batch4_paths():return set(verify4()['approved_paths'])|battery_paths()
-def batch4_additions():return {p for p,r in verify4()['files'].items() if r['before'] is None and p.startswith(('js/','css/','supabase/'))}|{RETRY_REVIEW,LIBRARY_ACL}|SERMON_REVIEW|MAGAZINE_REVIEW|DAILY_REVIEW
+def batch4_additions():return {p for p,r in verify4()['files'].items() if r['before'] is None and p.startswith(('js/','css/','supabase/'))}|{RETRY_REVIEW,LIBRARY_ACL}|SERMON_REVIEW|MAGAZINE_REVIEW|DAILY_REVIEW|{'js/nh7-daily-source-reader-v583.mjs'}
 def diff_without4(base,paths):return set(subprocess.check_output(['git','diff','--name-only',base,'--',*paths]).decode().splitlines())-batch4_paths()
