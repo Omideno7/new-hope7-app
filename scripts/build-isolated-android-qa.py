@@ -3,7 +3,9 @@
 import argparse,hashlib,json,os,re,shutil,subprocess,sys,zipfile
 from pathlib import Path
 ID='com.omideno7.newhope7.qa.offline'
-CAP='8.7.2';FILESYSTEM='8.1.3'
+CAP='8.7.2';FILESYSTEM='8.1.3';WINDOW='1.5.1'
+FOLD_SOURCE='native/review/android-fold/NH7FoldLayoutPlugin.java'
+WINDOW_PINS={'window':'3c3061966f012fc22f2e99701f683e82e732435ae2f2a1d5b2f99d82bb7b8864','window-java':'ac1e1515590ac3f26f2fef898b8eca0418723eb0bc73fec5349dfaf60d9545af'}
 LOCK_PINS={'@capacitor/core':'sha512-0cVoop+A1cvGwkKUnZRAeqUHgNXXkwFfYTNQR+51Ar037+2M4GOq0dCeLOL7iqRHABogwsBaVDoMpJIn1knJHw==',
            '@capacitor/android':'sha512-X9ZGpz7UFBwJUHpQngEX7dVn1fcrjW/ZQ4nuLl61j74hVc4Yp9xuXhSgmgoizPC0AdUMXnA7gVqbw+lRehBLAA==',
            '@capacitor/cli':'sha512-mLRyzNS5lCsg7IygoxKryRSHniGs77Uw2UurXc63cve95oNfmba6KlMAfxY847VhIB96XQfuEZ6TRFhD6izreg=='}
@@ -39,9 +41,40 @@ def main():
  require(s.count('<manifest xmlns:android="http://schemas.android.com/apk/res/android">')==1 and s.count('android:allowBackup="true"')==1 and s.count('<uses-permission android:name="android.permission.INTERNET" />')==1,'Unexpected wrapper manifest')
  s=s.replace('<manifest xmlns:android="http://schemas.android.com/apk/res/android">','<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">').replace('android:allowBackup="true"','android:allowBackup="false"\n        android:fullBackupContent="false"\n        android:usesCleartextTraffic="false"').replace('<uses-permission android:name="android.permission.INTERNET" />','<uses-permission android:name="android.permission.INTERNET" tools:node="remove" />\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" tools:node="remove" />');manifest.write_text(s)
  build=native/'app/build.gradle';s=build.read_text();require(s.count('versionName "1.0"')==1 and f'applicationId "{ID}"' in s,'Unexpected build template');build.write_text(s.replace('versionName "1.0"','versionName "0.0.0-offline-qa"'))
+ # Exact reviewed native adapter only; shared Web payload still matches the canonical SHA.
+ fold=(ROOT/FOLD_SOURCE).read_bytes();require(fold==subprocess.check_output(['git','show',source+':'+FOLD_SOURCE],cwd=ROOT),'Fold source differs from exact reviewed develop')
+ java_dir=native/'app/src/main/java'/Path(*ID.split('.')); activity=java_dir/'MainActivity.java'
+ old=f'package {ID};\n\nimport com.getcapacitor.BridgeActivity;\n\npublic class MainActivity extends BridgeActivity {{}}'
+ require(activity.read_text().strip()==old,'Unexpected MainActivity template')
+ activity.write_text(old.replace('public class MainActivity extends BridgeActivity {}','public class MainActivity extends BridgeActivity {\n    @Override public void onCreate(android.os.Bundle state) {\n        registerPlugin(NH7FoldLayoutPlugin.class);\n        super.onCreate(state);\n    }\n}')+'\n')
+ (java_dir/'NH7FoldLayoutPlugin.java').write_bytes(fold)
+ s=build.read_text();require(s.count('dependencies {')==1,'Unexpected Android dependencies block')
+ s=s.replace('dependencies {','dependencies {\n    implementation "androidx.window:window:'+WINDOW+'"\n    implementation "androidx.window:window-java:'+WINDOW+'"',1)
+ # Resolve and authenticate both explicit official AARs before compilation, not merely POM versions.
+ pin_expr='['+', '.join("'"+key+"': '"+value+"'" for key,value in WINDOW_PINS.items())+']'
+ s+=f"""\ntasks.register('verifyNh7FoldArtifacts') {{
+    doLast {{
+        def pins = {pin_expr}
+        def artifacts = configurations.debugRuntimeClasspath.incoming.artifactView {{
+            componentFilter {{ id -> id instanceof org.gradle.api.artifacts.component.ModuleComponentIdentifier && id.group == 'androidx.window' && pins.containsKey(id.module) }}
+            attributes {{ attribute(org.gradle.api.artifacts.type.ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, 'aar') }}
+        }}.artifacts.artifacts
+        assert artifacts.size() == pins.size()
+        artifacts.each {{ a ->
+            def id = a.id.componentIdentifier
+            assert id.version == '{WINDOW}' && a.file.name == id.module + '-{WINDOW}.aar'
+            def sha = java.security.MessageDigest.getInstance('SHA-256').digest(a.file.bytes).encodeHex().toString()
+            assert sha == pins[id.module]
+            println("verified AndroidX fold artifact: ${{id.module}} ${{sha}}")
+        }}
+    }}
+}}\n"""
+ build.write_text(s)
  require(not (native/'app/google-services.json').exists(),'Unexpected production provider configuration')
  (native/'local.properties').write_text('sdk.dir='+str(sdk)+'\n')
  # Caller must set a writable Gradle home/normal trusted proxy; no TLS bypass or automatic license acceptance.
+ fold_verification=capture([str(gradle),'--no-daemon','--console=plain','--max-workers=2',':app:verifyNh7FoldArtifacts'],cwd=native,env=env);(out/'fold-artifacts.txt').write_text(fold_verification)
+ require(all('verified AndroidX fold artifact: '+name+' '+pin in fold_verification for name,pin in WINDOW_PINS.items()),'AndroidX artifact verification missing')
  run([str(gradle),'--no-daemon','--console=plain','--max-workers=2','assembleDebug'],cwd=native,env=env)
  apk=native/'app/build/outputs/apk/debug/app-debug.apk';require(apk.is_file(),'Debug APK absent')
  aapt=sdk/'build-tools/36.0.0/aapt2';signer=sdk/'build-tools/36.0.0/apksigner'
@@ -54,5 +87,6 @@ def main():
   prefix='assets/public/';names={n[len(prefix):] for n in z.namelist() if n.startswith(prefix) and not n.endswith('/')};require(names==set(expected)|{'cordova.js','cordova_plugins.js'},'Unexpected embedded file')
   require(all(digest(z.read(prefix+f))==h for f,h in expected.items()),'Embedded app bytes differ')
   installed=json.loads(z.read('assets/capacitor.config.json'));plugins=json.loads(z.read('assets/capacitor.plugins.json'));require(installed==cfg and len(plugins)==1 and plugins[0]['pkg']=='@capacitor/filesystem','Unexpected native provider or config')
- result={'source_sha':source,'purpose':'isolated offline layout QA debug; not release/full app','apk_sha256':digest(apk.read_bytes()),'bytes':apk.stat().st_size,'exact_payload_files':len(expected),'app_id':ID,'sdk_target':36,'runtime_dependencies':{'capacitor':CAP,'filesystem':FILESYSTEM},'package_lock_sha256':digest((out/'package-lock.json').read_bytes()),'no_internet_permission':True,'no_notification_permission':True,'no_owner_signing_key_used':True,'physical_installation':False,'store_upload':False};(out/'apk-verification.json').write_text(json.dumps(result,indent=2)+'\n');print(json.dumps(result))
+  dex=[z.read(name) for name in z.namelist() if re.fullmatch(r'classes(?:[0-9]+)?\.dex',name)];require(any(b'Lcom/omideno7/newhope7/qa/offline/NH7FoldLayoutPlugin;' in value for value in dex),'Fold plugin missing from APK')
+ result={'fold_source_sha256':digest(fold),'androidx_window_aar_sha256':WINDOW_PINS,'source_sha':source,'purpose':'isolated offline layout QA debug; not release/full app','apk_sha256':digest(apk.read_bytes()),'bytes':apk.stat().st_size,'exact_payload_files':len(expected),'app_id':ID,'sdk_target':36,'runtime_dependencies':{'capacitor':CAP,'filesystem':FILESYSTEM,'androidx_window':WINDOW},'package_lock_sha256':digest((out/'package-lock.json').read_bytes()),'no_internet_permission':True,'no_notification_permission':True,'no_owner_signing_key_used':True,'physical_installation':False,'store_upload':False};(out/'apk-verification.json').write_text(json.dumps(result,indent=2)+'\n');print(json.dumps(result))
 if __name__=='__main__':main()
