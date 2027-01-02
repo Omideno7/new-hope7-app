@@ -13,7 +13,7 @@ const CRITICAL=[
   'data/app/opening_messages_365.json','data/church/church_config.json','data/church/about.json',
   'data/daily/daily_word_365.json','data/daily/faith_proclamations_365.json','data/daily/daily_juice_365.json',
   'data/gratitude/gratitude_plan_30_days.json','data/salvation/need_salvation.json',
-  'data/school/school_content.json','data/school/foundation_exam_50_trilingual.json',
+  'data/school/school_content.json',
   'data/bible/plans/reading_plans_1yr_2yr.json','data/bible/groups/bible_group_01_18.json',
   'data/bible/groups/bible_group_19_39.json','data/bible/groups/bible_group_40_66.json',
   'data/spiritual-plans/catalog.json','data/spiritual-plans/prayer-30.json','data/spiritual-plans/grace-14.json',
@@ -28,6 +28,11 @@ function account(){try{const raw=JSON.parse(localStorage.getItem(SESSION)||'null
 function hash(value){let h=2166136261;for(let i=0;i<String(value).length;i++){h^=String(value).charCodeAt(i);h=Math.imul(h,16777619)}return(h>>>0).toString(16)}
 function urlOf(input){try{return new URL(typeof input==='string'?input:input instanceof URL?input.href:input?.url||'',location.href)}catch(_){return null}}
 function methodOf(input,init){return String(init?.method||(input instanceof Request?input.method:'GET')||'GET').toUpperCase()}
+const retiredExamURL584=new URL('data/school/foundation_exam_50_trilingual.json',location.href);
+function retiredExam584(url){return url?.origin===retiredExamURL584.origin&&url.pathname===retiredExamURL584.pathname}
+// Cleanup once per successful install/upgrade. Only the exact public template, never private content.
+async function retireExamCache584(){const flag='nh7_retired_exam_template_v584';try{if(localStorage.getItem(flag)==='1'||!('caches'in window))return;const names=await caches.keys();for(const name of names){if(!/^(?:nh7[-r]|omideno7-)/.test(name))continue;const cache=await caches.open(name);for(const key of await cache.keys()){if(retiredExam584(new URL(key.url)))await cache.delete(key)}}localStorage.setItem(flag,'1')}catch(_){}}
+retireExamCache584();
 function localData(url){return url?.origin===location.origin&&(url.pathname.includes('/data/')||url.pathname.endsWith('.json'))}
 function remoteCatalogue(url){return url?.hostname.endsWith('supabase.co')&&url.pathname.includes('/rest/v1/')}
 function localKey(url){return new Request(url.origin+url.pathname,{method:'GET'})}
@@ -50,7 +55,7 @@ async function cachedFetch(input,init,url,key,{remote=false}={}){
     return response;
   }catch(error){if(saved)return saved.clone();throw error}
 }
-window.fetch=async function nh7OfflineDataFetch(input,init={}){const url=urlOf(input),method=methodOf(input,init);if(method==='GET'&&localData(url))return cachedFetch(input,init,url,localKey(url));if(method==='GET'&&remoteCatalogue(url))return cachedFetch(input,init,url,remoteKey(url),{remote:true});return originalFetch(input,init)};
+window.fetch=async function nh7OfflineDataFetch(input,init={}){const url=urlOf(input),method=methodOf(input,init);if(method==='GET'&&retiredExam584(url))return new Response('',{status:410,headers:{'Cache-Control':'no-store'}});if(method==='GET'&&localData(url))return cachedFetch(input,init,url,localKey(url));if(method==='GET'&&remoteCatalogue(url))return cachedFetch(input,init,url,remoteKey(url),{remote:true});return originalFetch(input,init)};
 async function clearLegacyRemoteCatalogueCache(){
   if(localStorage.getItem(REMOTE_CACHE_MIGRATION)==='1'||!('caches'in window))return;
   try{

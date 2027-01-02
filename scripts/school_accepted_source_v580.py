@@ -1,6 +1,6 @@
 """Owner-approved exact School delta above Batch2. No wildcard/directory exception."""
 from pathlib import Path
-from battery_stage1_accepted_source import PUBLIC_UI,prior_battery_bytes
+from battery_stage1_accepted_source import PUBLIC_UI,EXAM_TEMPLATE_RETIREMENT,prior_battery_bytes
 from batch3b_accepted_source import contract3b
 import hashlib,json,subprocess
 from batch3a_accepted_source import prior_batch3a_bytes,batch3a_paths,batch3a_additions,EXISTING as BATCH3A_EXISTING
@@ -27,4 +27,4 @@ def prior_school_bytes(path):
 def school_additions():
  verify_school_contract();return NEW_RUNTIME|NEW_BACKEND|batch3a_additions()
 def protected_diff(base,paths):
- verify_school_contract();names=set(subprocess.check_output(['git','diff','--name-only',base,'--',*paths]).decode().splitlines());return names-(EXISTING|NEW_RUNTIME|NEW_BACKEND|BATCH3A_EXISTING|batch3a_additions()|set(contract3b()['files']))-{p for p in names&PUBLIC_UI if prior_battery_bytes(p)==subprocess.check_output(['git','show',base+':'+p])}
+ verify_school_contract();names=set(subprocess.check_output(['git','diff','--name-only',base,'--',*paths]).decode().splitlines());return names-(EXISTING|NEW_RUNTIME|NEW_BACKEND|BATCH3A_EXISTING|batch3a_additions()|set(contract3b()['files']))-{p for p in names&(PUBLIC_UI|EXAM_TEMPLATE_RETIREMENT) if prior_battery_bytes(p)==subprocess.check_output(['git','show',base+':'+p])}

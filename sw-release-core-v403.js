@@ -144,7 +144,6 @@ const NH7_RELEASE_ASSETS=[
   './data/salvation/need_salvation.json',
   './data/community/testimony_guide_v502.json',
   './data/school/school_content.json',
-  './data/school/foundation_exam_50_trilingual.json',
   './data/bible/plans/reading_plans_1yr_2yr.json',
   './data/bible/groups/bible_group_01_18.json',
   './data/bible/groups/bible_group_19_39.json',
@@ -243,6 +242,12 @@ self.addEventListener('fetch',event=>{
 
 // Batch4 on-demand manifest verification; no stale marker or cache-length readiness claim.
 self.addEventListener('message',event=>{if(event.data?.type!=='BATCH4_CORE_STATUS')return;event.waitUntil((async()=>{try{const core=await caches.open(NH7_RELEASE_CORE_CACHE),data=await caches.open(NH7_RELEASE_DATA_CACHE);let cached=0;for(const path of NH7_RELEASE_ASSETS){const target=path.includes('/data/')||path.endsWith('.json')?data:core;if(await target.match(nh7ReleaseKey(path)))cached++}event.ports?.[0]?.postMessage({ok:true,cached,total:NH7_RELEASE_ASSETS.length,version:NH7_RELEASE_CORE_VERSION})}catch(_){event.ports?.[0]?.postMessage({ok:false,error:'core_status_unavailable'})}})())});
+
+// The former public exam template contained an answer key. Retire only that exact
+// origin/scope asset (including query variants), not private history or other caches.
+function nh7RetiredExamUrl584(raw){try{const u=new URL(raw),target=new URL('data/school/foundation_exam_50_trilingual.json',self.registration.scope);return u.origin===target.origin&&u.pathname===target.pathname}catch(_){return false}}
+self.addEventListener('fetch',event=>{if(event.request.method==='GET'&&nh7RetiredExamUrl584(event.request.url)){event.respondWith(Promise.resolve(new Response('',{status:410,headers:{'Cache-Control':'no-store'}})));event.stopImmediatePropagation()}});
+self.addEventListener('activate',event=>event.waitUntil((async()=>{try{for(const name of await caches.keys()){if(!/^(?:nh7[-r]|omideno7-)/.test(name))continue;const cache=await caches.open(name);for(const request of await cache.keys()){if(nh7RetiredExamUrl584(request.url))await cache.delete(request)}}}catch(_){}})()));
 
 // Daily visual reader optional executable cache. Only these three exact
 // same-origin module URLs are admitted; no startup transfer or other data.

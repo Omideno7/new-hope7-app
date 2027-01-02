@@ -134,9 +134,11 @@ const source=(kind,day)=>{
 // origin. No provider requests, no live database, no vendor from the network.
 async function verifyColdRuntime(browser){
  const http=require('node:http'),root=path.resolve(__dirname,'..'),seen=[];
- const allowed=new Set(['service-worker.js','sw-media-stream-bypass-v332.js','sw-navigation-fresh-v403.js','app/download-worker-v1.js','sw-release-core-v403.js','sw-offline-v329.js','sw-offline-path-fix-v329.js','js/nh7-daily-source-reader-v583.mjs']);
+ const retired='/data/school/foundation_exam_50_trilingual.json';
+ const allowed=new Set(['js/nh7-offline-data-v422.js','js/nh7-offline-data-v329.js','service-worker.js','sw-media-stream-bypass-v332.js','sw-navigation-fresh-v403.js','app/download-worker-v1.js','sw-release-core-v403.js','sw-offline-v329.js','sw-offline-path-fix-v329.js','js/nh7-daily-source-reader-v583.mjs']);
  const server=http.createServer((req,res)=>{
   const u=new URL(req.url,'http://127.0.0.1'),rel=u.pathname.slice(1);seen.push(rel);
+  if('/'+rel===retired){res.setHeader('content-type','application/json');return res.end(JSON.stringify({synthetic:true}))}
   if(['','index.html','app-v239.html','offline/index.html'].includes(rel)){res.setHeader('content-type','text/html');return res.end('<!doctype html><meta charset="utf-8"><title>Offline reader fixture</title>')}
   let file=allowed.has(rel)?path.join(root,rel):null;
   if(actual&&/^assets\/vendor\/pdfjs-6\.5\.438\/(pdf|pdf\.worker)\.min\.mjs$/.test(rel))file=path.join(vendor,path.basename(rel));
@@ -144,10 +146,14 @@ async function verifyColdRuntime(browser){
   res.setHeader('content-type','application/javascript');res.end(fs.readFileSync(file));
  });
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const origin='http://127.0.0.1:'+server.address().port;
+ const seedRetired=async p=>p.evaluate(async path=>{const cache=await caches.open('nh7-data-stable-v329');for(const url of [path,path+'?old=1','/other'+path,'/data/school/school_content.json'])await cache.put(url,new Response('synthetic-cache'));localStorage.setItem('test-private-note','preserve')},retired);
+ const verifyRetired=async p=>{await p.waitForFunction(async path=>{const cache=await caches.open('nh7-data-stable-v329');return !await cache.match(path)&&!await cache.match(path+'?old=1')},retired);assert.deepEqual(await p.evaluate(async path=>{const cache=await caches.open('nh7-data-stable-v329');return [!!await cache.match('/other'+path),!!await cache.match('/data/school/school_content.json'),localStorage.getItem('test-private-note'),(await fetch(path)).status,(await fetch(path+'?new=2')).status]},retired),[true,true,'preserve',410,410]);assert.equal(seen.filter(x=>'/'+x===retired).length,0,'No retired exam network or preload request')};
+ for(const script of ['js/nh7-offline-data-v422.js','js/nh7-offline-data-v329.js']){const client=await browser.newContext({serviceWorkers:'block'});try{const p=await client.newPage();await p.goto(origin);await seedRetired(p);await p.addScriptTag({url:origin+'/'+script});await verifyRetired(p)}finally{await client.close()}}
  const ctx=await browser.newContext({serviceWorkers:'allow'});try{
-  const p=await ctx.newPage();await p.goto(origin);
+  const p=await ctx.newPage();await p.goto(origin);await seedRetired(p);
   await p.evaluate(async()=>{await navigator.serviceWorker.register('/service-worker.js');await navigator.serviceWorker.ready;});
   await p.waitForFunction(()=>!!navigator.serviceWorker.controller,{},{timeout:60000});
+  await verifyRetired(p);console.log('PASS retired public exam template: exact cache-only cleanup, no old query/network disclosure, native/no-SW and worker paths, other School data and Notes unchanged');
   const paths=['/js/nh7-daily-source-reader-v583.mjs','/assets/vendor/pdfjs-6.5.438/pdf.min.mjs','/assets/vendor/pdfjs-6.5.438/pdf.worker.min.mjs'];
   const count=()=>seen.filter(s=>paths.includes('/'+s)).length;
   assert.equal(count(),0,'No lazy reader/vendor on installation');

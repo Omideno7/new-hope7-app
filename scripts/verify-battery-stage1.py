@@ -1,7 +1,7 @@
 """Independent, exact current Stage 1 scope + behavior; no bypass of historical guards."""
 from pathlib import Path
 import subprocess,hashlib
-from battery_stage1_accepted_source import BASE,RUNTIME,READER,EXISTING,NEW,DATE_FIXTURES,SCHOOL_UI,PUBLIC_UI,RETRY_REVIEW,LIBRARY_ACL,SERMON_REVIEW,MAGAZINE_REVIEW,DAILY_REVIEW,before_battery,battery_paths
+from battery_stage1_accepted_source import BASE,RUNTIME,READER,EXISTING,NEW,DATE_FIXTURES,SCHOOL_UI,PUBLIC_UI,EXAM_TEMPLATE_RETIREMENT,RETRY_REVIEW,LIBRARY_ACL,SERMON_REVIEW,MAGAZINE_REVIEW,DAILY_REVIEW,before_battery,battery_paths
 paths=set(subprocess.check_output(['git','diff','--name-only',BASE]).decode().splitlines())|set(subprocess.check_output(['git','ls-files','--others','--exclude-standard']).decode().splitlines())
 assert paths==battery_paths(),paths^battery_paths()
 def exact(p,pairs):
@@ -29,7 +29,8 @@ exact('scripts/verify-batch4-safety.py',[
 ])
 assert DATE_FIXTURES=={'scripts/verify-batch1-browser.cjs','scripts/verify-batch2-browser.cjs','scripts/fixtures/wave6-user.cjs','scripts/verify-batch3b-browser.cjs','scripts/verify-performance-wave1-browser.cjs','scripts/verify-local-first-wave2-browser.cjs','scripts/verify-sermon-note-direction.cjs','scripts/verify-user-writing-direction.cjs','scripts/verify-profile-search-inbox-qa.cjs','scripts/fixtures/wave3-admin.cjs'}
 assert PUBLIC_UI=={'js/app.js','js/nh7-access-bootstrap-v230.js','js/nh7-audio-classic-v484.js','js/nh7-global-search-direct-v562.js','js/nh7-protected-audio-gate-v316.js','js/nh7-sermon-social-v443.js','js/nh7-admin-sermon-integrity-v421.js','js/nh7-admin-storage-orphan-guard-v510.js','js/nh7-admin-connect-batch3b.js','js/nh7-admin-ui-stability-v439.js','sw-release-core-v403.js','js/nh7-notification-contract-wave4.js','js/nh7-notification-intents-wave4.js'}
-assert EXISTING==DATE_FIXTURES|SCHOOL_UI|PUBLIC_UI|{RUNTIME,READER,'scripts/verify-wave66-postgres.cjs','docs/RELEASE_ROADMAP_2026_2027_FA.md','scripts/batch4_accepted_source.py','scripts/verify-batch4-safety.py','scripts/school_accepted_source_v580.py','scripts/verify-batch3b-safety.py','scripts/verify-wave8-safety.py'}
+assert EXAM_TEMPLATE_RETIREMENT=={'js/nh7-offline-data-v422.js', 'data/school/foundation_exam_50_trilingual.json', 'js/nh7-offline-data-v329.js', 'admin-cover-test-v538.html', 'sw-offline-v328.js', 'sw-offline-v329.js', 'admin.html'}
+assert EXISTING==DATE_FIXTURES|SCHOOL_UI|PUBLIC_UI|EXAM_TEMPLATE_RETIREMENT|{RUNTIME,READER,'scripts/verify-wave66-postgres.cjs','docs/RELEASE_ROADMAP_2026_2027_FA.md','scripts/batch4_accepted_source.py','scripts/verify-batch4-safety.py','scripts/school_accepted_source_v580.py','scripts/verify-batch3b-safety.py','scripts/verify-wave8-safety.py'}
 assert NEW=={'scripts/battery_stage1_accepted_source.py','scripts/verify-battery-stage1.cjs','scripts/verify-battery-stage1.py','scripts/verify-battery-reader.cjs','scripts/build-school-retry-policy.py','scripts/verify-school-retry-policy.cjs','supabase/review/school-progression-v580/retry-policy.sql',LIBRARY_ACL,'scripts/verify-school-assessment-restart.cjs','scripts/fixtures/school-legacy-live-v581.json','scripts/verify-public-sermon-review.cjs','scripts/verify-public-sermon-browser.cjs','scripts/verify-public-sermon-admin-browser.cjs','scripts/verify-magazine-browser.cjs','scripts/verify-magazine-review.cjs','scripts/verify-magazine-admin-browser.cjs','scripts/verify-daily-calendar-review.cjs','js/nh7-daily-source-reader-v583.mjs','scripts/prepare-daily-pdf-vendor.py','scripts/verify-daily-reader-browser.cjs'}|SERMON_REVIEW|MAGAZINE_REVIEW|DAILY_REVIEW
 # Second narrow performance delta: retain all authority, openBook and server checks.
 exact(READER,[
@@ -126,7 +127,7 @@ exact('js/nh7-admin-ui-stability-v439.js',[('   if(node!==cursor)parent.insertBe
 public_sermon_ui_hashes={
  'js/nh7-notification-intents-wave4.js':'54979c66b6409753e98329e269f1eeaede0e1434807c9ece311672ee3bfa4f1c',
  'js/nh7-notification-contract-wave4.js':'b54446a88b7355a2bc4f4802e899dc0db6a60fff77c0cd1b39499c55daf8e8b2',
- 'sw-release-core-v403.js':'f1ec45e0eaa356bc0cb885716f05539a2c648e012779ce1536220dcd9e17baf6',
+ 'sw-release-core-v403.js':'b21225be069f170bdaef6cda070c484dac3fd24ec7bdf0e61bdd91b53906fb51',
  'js/nh7-admin-ui-stability-v439.js':'1edc0e3cbb74198f0b51c92b4f569a7bf67b16334376b4f549be4e61ee15780a',
  'js/nh7-admin-connect-batch3b.js':'9ddad5fb962a7ddf0c5433a652e2cd2490c571148cdc5a5be8b5819c329ab770',
  'scripts/verify-magazine-admin-browser.cjs':'112489a01276a961d6aa05f8b43bab1b3e5211b1ea854e6a766c868f145a6c0d',
@@ -146,10 +147,23 @@ for p,digest in public_sermon_ui_hashes.items():
  assert hashlib.sha256(Path(p).read_bytes()).hexdigest()==digest,p
  subprocess.run(['node','--check',p],check=True)
 
-for p,digest in {'scripts/school_accepted_source_v580.py': '7308ced829505e0a2af5efef6eec5195be67cb049921303faada57ba545f7669', 'scripts/verify-batch3b-safety.py': '642ae5a4a3ba6b1da8af20bc97f54c6d5439f9a13a24f3cdad05e39519ff2e01'}.items():assert hashlib.sha256(Path(p).read_bytes()).hexdigest()==digest,p
+for p,digest in {'scripts/school_accepted_source_v580.py': '60ec39349a8db10cb0f1462b516ddadadcdea995cac009e25209be48e33df1f8', 'scripts/verify-batch3b-safety.py': '642ae5a4a3ba6b1da8af20bc97f54c6d5439f9a13a24f3cdad05e39519ff2e01'}.items():assert hashlib.sha256(Path(p).read_bytes()).hexdigest()==digest,p
 
 exact('scripts/verify-wave8-safety.py',[("from pathlib import Path","from pathlib import Path\nfrom battery_stage1_accepted_source import prior_battery_bytes"),("assert Path(path).read_bytes()==subprocess.check_output(['git','show',BASE+':'+path])","assert prior_battery_bytes(path)==subprocess.check_output(['git','show',BASE+':'+path])")])
 
 # Exact daily source reader, packaging and browser regression; no vendor bytes in the source checkout.
-for p,digest in {'js/nh7-daily-source-reader-v583.mjs': '5ae7ffe00f3ea20fb9225b14e8b991a6dfc125643d14345872a73011f45d8f5e', 'scripts/prepare-daily-pdf-vendor.py': 'a5cf79a54e97e6a36aca1f0d2752f0cf228247e38bd5d8fb6f2a982958432110', 'scripts/verify-daily-reader-browser.cjs': '852cc6a031940abdf26b6fb2a634fb5ee015371840d71c9ac1fd225431e57a3b'}.items():assert hashlib.sha256(Path(p).read_bytes()).hexdigest()==digest,p
+for p,digest in {'js/nh7-daily-source-reader-v583.mjs': '5ae7ffe00f3ea20fb9225b14e8b991a6dfc125643d14345872a73011f45d8f5e', 'scripts/prepare-daily-pdf-vendor.py': 'a5cf79a54e97e6a36aca1f0d2752f0cf228247e38bd5d8fb6f2a982958432110', 'scripts/verify-daily-reader-browser.cjs': '22a5c0fb5fda3fe23beb24f9b1c466bee3b512d07f3d4d5959ae6ca943e9b181'}.items():assert hashlib.sha256(Path(p).read_bytes()).hexdigest()==digest,p
 subprocess.run(['node','--check','js/nh7-daily-source-reader-v583.mjs'],check=True)
+
+# Retire public legacy answer template without altering the historical source or other user data.
+exam_retirement_hashes={'admin-cover-test-v538.html': '73ed4766d9a32c0152223cc8da3ed8786e2a25f76ac6255d6d86dc10291e1388', 'admin.html': 'eea4f5dfeca312b09f31596c314b624bb0253af35159fd8de712415108f1bdc8', 'data/school/foundation_exam_50_trilingual.json': '381870d7bc8eef8fecd4399d6ef2586f2ca5b820f2f1ff48424e2c22f0cea3fd', 'js/nh7-offline-data-v329.js': '70fe56874246abaed31d4d56ff30df8f883f06bcfd83e0f0f9dff893c5182739', 'js/nh7-offline-data-v422.js': '0cf1820332528accf13e4162d7516e67c0dc09013aa25a98ba309cae0fc3a8ab', 'sw-offline-v328.js': '0040c819c1488dd13c1da623fae0511543d9209e76728297ce5ee1a08978170a', 'sw-offline-v329.js': 'efe8c926ae3ff71f815b0120abc5656e741a59ed4e11e826aa1b946b66d209fa'}
+assert set(exam_retirement_hashes)==EXAM_TEMPLATE_RETIREMENT
+for path,digest in exam_retirement_hashes.items():assert hashlib.sha256(Path(path).read_bytes()).hexdigest()==digest,path
+import json
+assert json.loads(Path("data/school/foundation_exam_50_trilingual.json").read_text())=={"schema_version":1,"retired":True,"reason":"Private exam templates must be imported by an authorized administrator from a local file."}
+for path in ["admin.html","admin-cover-test-v538.html"]:
+ s=Path(path).read_text();assert "importFoundationExam" not in s and "importExamFile(this)" in s
+for path in ["sw-offline-v329.js","sw-offline-v328.js","sw-release-core-v403.js","js/nh7-offline-data-v422.js","js/nh7-offline-data-v329.js"]:
+ s=Path(path).read_text();assert "foundation_exam_50_trilingual" not in s.split("];",1)[0],path
+ subprocess.run(["node","--check",path],check=True)
+print("PASS exact retired exam template and Admin local import retained; no public answer key or preload, targeted cache path only")
