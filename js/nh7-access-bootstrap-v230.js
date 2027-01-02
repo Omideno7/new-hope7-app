@@ -231,6 +231,21 @@ window.NH7PublicMagazinesV582=Object.freeze({catalog:magazineCatalog});
 // UI activation is separate; this client never starts a request at boot.
 const DAILY_ENDPOINT='nh7_public_daily_v583',DAILY_STATE='nh7_public_daily_active_v583:';
 const dailyActive=new Set(),dailyFlights=new Map(),dailyAdmitted=new WeakSet(),dailyDownloadAdmitted=new WeakSet();
+// Public calendar hints only, never cached content or proof of current availability.
+const DAILY_HINT='nh7_public_daily_calendar_v583:',dailyHints=new Map();
+function dailyHintSetV583(series,row){
+ const value=row?(row.kind==='word'?'calendar':row.anchor):null;
+ if(value)dailyHints.set(series,value);else dailyHints.delete(series);
+ try{const key=DAILY_HINT+series,previous=localStorage.getItem(key);if(value&&previous!==value)localStorage.setItem(key,value);else if(!value&&previous!==null)localStorage.removeItem(key)}catch(_){}
+}
+function dailyHintV583(kind,lang,date=dailyLocalV583()){
+ if(!['word','faith'].includes(kind)||!publicLangs.has(lang))return null;
+ const series=kind+':'+lang;if(!dailyWasActiveV583(series))return null;
+ let hint=dailyHints.get(series);try{hint=localStorage.getItem(DAILY_HINT+series)}catch(_){}
+ try{if(kind==='word'&&hint==='calendar')return dailyPositionV583(kind,date,null);if(kind==='faith'&&hint)return dailyPositionV583(kind,date,hint)}catch(_){}
+ return null;
+}
+
 function dailyCivilV583(value){
  if(typeof value!=='string'||!/^(20[2-9][0-9]|2100)-(0[1-9]|1[0-2])-([0-2][0-9]|3[01])$/.test(value))throw Error('invalid_daily_date');
  const [y,m,d]=value.split('-').map(Number),time=Date.UTC(y,m-1,d);
@@ -294,9 +309,9 @@ async function dailyMetadataV583(kind,lang,date,{signal}={}){
    const data=await dailyResponseV583(r);if(controller.signal.aborted)throw new DOMException('Aborted','AbortError');
    if(!r.ok){if(!dailyWasActiveV583(series)&&r.status===404&&data?.code==='PGRST202'&&typeof data.message==='string'&&data.message.includes(DAILY_ENDPOINT))return null;throw Error('daily_metadata_unavailable')}
    const meta=dailyMetaV583(kind,lang,date,data);
-   if(!meta){if(dailyWasActiveV583(series))throw Error('daily_metadata_withdrawn');return null}
+   if(!meta){dailyHintSetV583(series,null);if(dailyWasActiveV583(series))throw Error('daily_metadata_withdrawn');return null}
    dailyActive.add(series);try{localStorage.setItem(DAILY_STATE+series,'1')}catch(_){}
-   if(meta.status==='ready')dailyAdmitted.add(meta);return meta;
+   dailyHintSetV583(series,meta);if(meta.status==='ready')dailyAdmitted.add(meta);return meta;
   }finally{clearTimeout(timeout);signal?.removeEventListener('abort',abort)}
  })();
  dailyFlights.set(key,{signal,promise});
@@ -336,7 +351,7 @@ async function dailyDownloadV583(row,{signal}={}){
   const record=Object.freeze({...data});dailyDownloadAdmitted.add(record);return record;
  }finally{clearTimeout(timeout);signal?.removeEventListener('abort',abort)}
 }
-window.NH7PublicDailyV583=Object.freeze({read:dailyMetadataV583,localDate:dailyLocalV583,position:dailyPositionV583,download:dailyDownloadV583,validateDownload:dailyValidateDownloadV583,isCurrentRow:row=>dailyAdmitted.has(row),isAdmittedDownload:record=>dailyDownloadAdmitted.has(record)});
+window.NH7PublicDailyV583=Object.freeze({read:dailyMetadataV583,localDate:dailyLocalV583,position:dailyPositionV583,hint:dailyHintV583,download:dailyDownloadV583,validateDownload:dailyValidateDownloadV583,isCurrentRow:row=>dailyAdmitted.has(row),isAdmittedDownload:record=>dailyDownloadAdmitted.has(record)});
 
 window.NH7PublicSermonsV581=Object.freeze({render:renderPublicSermons,catalog:publicCatalog,sign:publicSign,isItem:publicItem,active:()=>publicAvailable,legacyUnavailable:()=>!publicAvailable&&Date.now()<missingUntil,snapshot:publicSearchSnapshot});
 

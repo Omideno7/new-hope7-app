@@ -12,7 +12,7 @@ const source=(kind,day)=>{
  return {sha:word?manifest.source.devotional.compact_derivative_sha256:manifest.source.faith.sha256,bytes:fs.statSync(file).size,pages:word?785:367,segments:item.segments.map(x=>({p:x.p,rect:x.rect.map(z=>Math.round(z*1000))})),file};
 };
 (async()=>{const b=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});try{
- const c=await b.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});await f.seed(c);const api=await f.intercept(c,base);
+ const c=await b.newContext({viewport:{width:390,height:844},timezoneId:'Europe/Zagreb',serviceWorkers:'block'});await f.seed(c);const api=await f.intercept(c,base);
  const position=(await import('../supabase/review/daily-calendar-v583/calendar.mjs')).dailyCalendarPosition;
  let response='active',requests=[],pdfRequests=0,hold=null,downloadRequests=0,storageTest=false,staleDownload=false;
  api.state.publicDaily=async(body,headers)=>{
@@ -41,6 +41,14 @@ const source=(kind,day)=>{
  });
  await c.route(base+'/assets/vendor/pdfjs-6.5.438/**',r=>actual?r.fulfill({path:path.join(vendor,path.basename(new URL(r.request().url()).pathname)),contentType:'text/javascript'}):r.fulfill({status:404}));
  const p=await c.newPage();await f.ready(p,base);await p.selectOption('#langSelect','fa');
+ await p.clock.setFixedTime(new Date('2028-03-09T23:30:00Z'));await p.evaluate(()=>NH7_NAVIGATE('home'));await p.waitForSelector('.batch2-today');assert.equal(await p.locator('.batch2-today').getAttribute('datetime'),'2028-03-10','Local midnight differs from UTC');
+ assert.equal(await p.locator('[data-home-calendar-day]').count(),0,'No guessed first-use calendar position');assert.equal(requests.length,0,'No daily metadata request on Home');
+ const C=require('../js/nh7-notification-contract-wave4.js');
+ const intent=(tab,params)=>C.intent({version:4,route:'daily',params:{tab,...params}});
+ assert.ok(intent('faith',{day:435}));assert.equal(intent('faith',{day:436}),null);assert.equal(intent('word',{day:366}),null);assert.equal(intent('juice',{day:366}),null);assert.equal(intent('gratitude',{gday:31}),null);
+ assert.ok(intent('word',{date:'2028-02-29'}));assert.equal(intent('word',{date:'2027-02-29'}),null);assert.equal(intent('faith',{date:'2028-03-10',day:435}),null);assert.equal(intent('juice',{date:'2028-03-10'}),null);
+ assert.deepEqual(C.scheduledDailyIntent('faith','2028-03-10'),intent('faith',{date:'2028-03-10'}));assert.equal(C.scheduledDailyIntent('gratitude','2028-03-10'),null);
+
  const go=(tab,date)=>p.evaluate(({tab,date})=>NH7_NAVIGATE('daily',{tab,date}),{tab,date});
  await go('word','2027-01-01');await p.waitForSelector('[data-daily-read583]');assert.equal(pdfRequests,0);assert.equal(requests.at(-1).p_date,'2027-01-01');const read=p.locator('[data-daily-read583]'),pages=p.locator('[data-daily-pages583] canvas');
  await read.click();
@@ -52,12 +60,35 @@ const source=(kind,day)=>{
  if(actual){await read.click();await pages.first().waitFor();assert.equal(pdfRequests,2);if(out){await p.evaluate(()=>{window.scrollTo(0,0);document.getElementById('view')?.scrollTo(0,0)});await p.screenshot({path:path.join(out,'daily-faith-phone.png')})}}
  await go('faith','2028-03-11');await read.waitFor();assert.ok((await p.locator('[data-daily-position583]').innerText()).includes('۱ / ۴۳۵'));
  await go('word','2028-02-29');await read.waitFor();assert.ok((await p.locator('[data-daily-position583]').innerText()).includes('۵۹'));
+ // Actual Home shows separate calendar positions after each validated series;
+ // a different local date and account first-use cannot truncate Faith at 365.
+ const homeStart=requests.length;await p.evaluate(()=>NH7_NAVIGATE('home'));await p.waitForSelector('[data-home-calendar-day="faith"]');
+ assert.equal(requests.length,homeStart);assert.match(await p.locator('[data-home-calendar-day="word"]').innerText(),/۶۹ \/ ۳۶۵/);assert.match(await p.locator('[data-home-calendar-day="faith"]').innerText(),/۴۳۵ \/ ۴۳۵/);
+ assert.equal(JSON.parse(await p.locator('[data-home-calendar-day="faith"]').locator('..').getAttribute('data-params')).date,'2028-03-10');
+ await p.locator('[data-home-calendar-day="faith"]').locator('..').click();await read.waitFor();assert.equal(requests.at(-1).p_date,'2028-03-10');
+ // Actual typed notification routing: exact historical day, including leap day
+ // and cycle rollover; repeat click on same target cannot duplicate requests.
+ const open=v=>p.evaluate(v=>NH7NotificationIntentsWave4.open(v),v);
+ const historical=intent('faith',{date:'2028-03-10'});assert.equal((await open(historical)).ok,true);await read.waitFor();assert.equal(requests.at(-1).p_date,'2028-03-10');assert.equal(await p.evaluate(()=>history.state.params.exactDate),true);const beforeDuplicate=requests.length;assert.equal((await open(historical)).duplicate,true);assert.equal(requests.length,beforeDuplicate);
+ assert.equal((await open(intent('faith',{date:'2028-03-11'}))).ok,true);await read.waitFor();assert.ok((await p.locator('[data-daily-position583]').innerText()).includes('۱ / ۴۳۵'));
+ assert.equal((await open(intent('word',{date:'2028-02-29'}))).ok,true);await read.waitFor();assert.ok((await p.locator('[data-daily-position583]').innerText()).includes('۵۹'));
+ // Existing scheduled native payload shape: the shipped hook turns the known
+ // public Faith locale into a typed exact date without sending a notification.
+ await p.evaluate(()=>{const callbacks={};const hook=window.OneSignalDeferred.find(fn=>fn.name==='hook'&&String(fn).includes('foregroundWillDisplay'));if(!hook)throw Error('missing notification hook');hook({Notifications:{addEventListener:(name,fn)=>callbacks[name]=fn}});window.__dailyLegacyClick=()=>callbacks.click({notification:{additionalData:{route:'daily',schedule_key:'faith',zagreb_date:'2028-03-10'}}})});
+ await p.evaluate(()=>window.__dailyLegacyClick());await p.waitForFunction(()=>history.state?.params?.tab==='faith'&&history.state.params.date==='2028-03-10'&&history.state.params.exactDate===true);await read.waitFor();assert.ok((await p.locator('[data-daily-position583]').innerText()).includes('۴۳۵'));
+
+ console.log('PASS local midnight Home, separate 365/435 hints, zero Home metadata requests, exact-date notification/de-dup/rollover');
+
  if(actual){response='bad_hash';await go('word','2027-01-01');await read.waitFor();await read.click();await p.waitForFunction(()=>document.querySelector('[data-daily-status583]')?.textContent.includes('در دسترس نیست'));assert.equal(await pages.count(),0);assert.equal(await p.locator('[data-daily-done583]').isVisible(),false)}
  response='withdrawn';await go('word','2027-01-01');await p.waitForFunction(()=>document.querySelector('#view [role=status]')?.textContent.includes('در دسترس نیست'));assert.equal(await read.count(),0);
  let release;hold=new Promise(r=>release=r);response='hold';
  const pending=go('word','2027-01-01');await p.waitForFunction(()=>document.querySelector('#view')?.textContent==='...');
  await p.evaluate(()=>NH7_NAVIGATE('home'));release();await pending;await p.waitForSelector('.batch2-today');assert.equal(await read.count(),0,'Superseded metadata cannot overwrite Home');
  response='active';await p.selectOption('#langSelect','en');await go('word','2027-01-01');await p.waitForSelector('[data-complete-daily]');assert.equal(await read.count(),0);
+ await p.evaluate(()=>NH7_NAVIGATE('home'));await p.waitForSelector('.batch2-today');assert.equal(await p.locator('[data-home-calendar-day]').count(),0,'Locale-specific hints only');
+ assert.equal((await open(intent('faith',{date:'2028-03-10'}))).ok,true);await p.waitForFunction(()=>document.querySelector('#view [role=status]')?.textContent.includes('unavailable'));assert.equal(await p.locator('[data-complete-daily]').count(),0,'Exact dated intent cannot silently show unrelated legacy day');await p.locator('#view button').filter({hasText:'Try again'}).click();await p.waitForFunction(()=>document.querySelector('#view [role=status]')?.textContent.includes('unavailable'));assert.equal(await p.evaluate(()=>history.state.params.exactDate),true);assert.equal(await p.locator('[data-complete-daily]').count(),0,'Retry retains exact date authority');
+ await go('faith',undefined);await p.waitForSelector('[data-complete-daily]');assert.equal(await read.count(),0,'Ordinary legacy route remains in unconfigured locale');
+ await p.evaluate(()=>NH7_NAVIGATE('daily',{tab:'faith',day:435}));await p.waitForFunction(()=>document.querySelector('#view [role=status]')?.textContent.includes('unavailable'));assert.equal(await p.locator('[data-complete-daily]').count(),0,'Legacy cycle cannot invent day 435');
  await p.selectOption('#langSelect','fa');await go('word','2027-01-01');await read.waitFor();await p.evaluate(()=>NH7_NAVIGATE('home'));await p.waitForSelector('.batch2-today');assert.equal(await pages.count(),0);
  // Explicit offline database: exercise the shipped reader module, not a mock store.
  storageTest=true;assert.equal(downloadRequests,0,'No full manifest on ordinary route views');

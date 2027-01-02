@@ -4,6 +4,14 @@
  const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v);
  const code=v=>typeof v==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(v);
  const integer=(v,max)=>Number.isInteger(v)&&v>=1&&v<=max;
+ const civilDate=v=>{if(typeof v!=='string'||!/^(20[2-9][0-9]|2100)-(0[1-9]|1[0-2])-([0-2][0-9]|3[01])$/.test(v))return false;const [y,m,d]=v.split('-').map(Number);return new Date(Date.UTC(y,m-1,d)).toISOString().slice(0,10)===v};
+ function dailyIntent(p){
+  if(!own(p,['tab','day','gday','date'])||!['word','faith','juice','gratitude'].includes(p.tab))return false;
+  if('date' in p)return ['word','faith'].includes(p.tab)&&civilDate(p.date)&&!('day' in p)&&!('gday' in p);
+  return integer(p.tab==='gratitude'?p.gday:p.day,p.tab==='gratitude'?30:p.tab==='faith'?435:365)&&!(p.tab==='gratitude'?'day' in p:'gday' in p);
+ }
+ function scheduledDailyIntent(key,date){const tab=key==='daily_word'?'word':key==='faith'?'faith':null;return tab&&civilDate(date)?intent({version:4,route:'daily',params:{tab,date}}):null}
+
  const own=(p,keys)=>p&&typeof p==='object'&&!Array.isArray(p)&&Object.keys(p).every(k=>keys.includes(k));
  const eventPermissions=Object.freeze({registration:'registrations.view',prayer:null,qa:null,assignment:null,testimony:null}); // null = current owner-only contract
  function intent(value){
@@ -11,7 +19,7 @@
   if(value.recipient_uid!==undefined&&!uuid(value.recipient_uid)||value.event_id!==undefined&&!uuid(value.event_id))return null;
   const p=value.params||{},route=value.route;let valid=false;
   if(['home','inbox','settings','meetings'].includes(route))valid=own(p,[]);
-  if(route==='daily')valid=own(p,['tab','day','gday'])&&['word','faith','juice','gratitude'].includes(p.tab)&&integer(p.tab==='gratitude'?p.gday:p.day,p.tab==='gratitude'?30:365)&&!(p.tab==='gratitude'?'day' in p:'gday' in p);
+  if(route==='daily')valid=dailyIntent(p);
   if(route==='bible')valid=own(p,['bookId','chapter','verse','mode'])&&code(p.bookId)&&integer(p.chapter,150)&&integer(p.verse,176)&&(!p.mode||p.mode==='chapter');
   if(route==='audio')valid=own(p,['item_id'])&&(!p.item_id||uuid(p.item_id));
   if(route==='school')valid=own(p,['course','lesson'])&&(!p.course||code(p.course))&&(!p.lesson||code(p.lesson));
@@ -32,7 +40,7 @@
   return {title:l==='fa'?'اعلان مدیر امید نو ۷':l==='hr'?'New Hope 7 — administracija':'New Hope 7 — Admin',body:l==='fa'?`اعلان تازه دربارهٔ ${labels[l][type]}.`:l==='hr'?`Dostupna je nova obavijest: ${labels[l][type]}.`:`An update is available for a ${labels[l][type]}.`};
  }
  function canonical(v){return JSON.stringify(v,function(k,x){if(x&&typeof x==='object'&&!Array.isArray(x))return Object.fromEntries(Object.keys(x).sort().map(key=>[key,x[key]]));return x})}
- const api=Object.freeze({canonical,languages,uuid,intent,language,permitted,deliveryKey,providerKey,eventCopy,eventPermissions});
+ const api=Object.freeze({canonical,languages,uuid,intent,scheduledDailyIntent,language,permitted,deliveryKey,providerKey,eventCopy,eventPermissions});
  globalThis.NH7NotificationContractWave4=api;
  if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })();

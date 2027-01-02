@@ -1432,10 +1432,13 @@ async function render(route, params={}, preserve=false){
 async function home(){
   const g=gamification();
   const bookmarks=JSON.parse(localStorage.getItem('nh7_bookmarks')||'[]');
-  const dailyDay=userCycleDay(365);
+  const now=new Date(),date=window.NH7PublicDailyV583?.localDate?.(now)||[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
+  const hint=kind=>window.NH7PublicDailyV583?.hint?.(kind,state.lang,date);
+  const target=kind=>html(JSON.stringify({tab:kind,...(hint(kind)?{date}: {})}));
+  const calendarLabel=(kind,copy)=>{const pos=hint(kind);return html(copy)+(pos?' <small data-home-calendar-day="'+kind+'">'+html(localNum(pos.day)+' / '+localNum(pos.total))+'</small>':'')};
   view.innerHTML =
-    card(tr('appTitle'), `<time class="batch2-today" datetime="${new Date().toISOString().slice(0,10)}">${html(new Intl.DateTimeFormat(state.lang,{weekday:'long',year:'numeric',month:'long',day:'numeric'}).format(new Date()))}</time><p>${tr('welcome')}</p><div class="button-row"><button class="primary-btn" data-go="daily">${tr('continueToday')}</button><button class="secondary-btn" id="quickNotify">${tr('enableNotifications')}</button></div>`, 'hero') +
-    card(tr('todayMessage'), `<p>${tr('day')} ${localNum(dailyDay)}</p><div class="button-row"><button class="secondary-btn" data-go="daily" data-params='{"tab":"word"}'>${tr('dailyWord')}</button><button class="secondary-btn" data-go="daily" data-params='{"tab":"faith"}'>${tr('faithProclamation')}</button><button class="secondary-btn" data-go="daily" data-params='{"tab":"juice"}'>${tr('dailyJuice')}</button></div>`) +
+    card(tr('appTitle'), `<time class="batch2-today" datetime="${html(date)}">${html(new Intl.DateTimeFormat(state.lang,{weekday:'long',year:'numeric',month:'long',day:'numeric'}).format(new Date()))}</time><p>${tr('welcome')}</p><div class="button-row"><button class="primary-btn" data-go="daily" data-params='${target('word')}'>${tr('continueToday')}</button><button class="secondary-btn" id="quickNotify">${tr('enableNotifications')}</button></div>`, 'hero') +
+    card(tr('todayMessage'), `<div class="button-row"><button class="secondary-btn" data-go="daily" data-params='${target('word')}'>${calendarLabel('word',tr('dailyWord'))}</button><button class="secondary-btn" data-go="daily" data-params='${target('faith')}'>${calendarLabel('faith',tr('faithProclamation'))}</button><button class="secondary-btn" data-go="daily" data-params='{"tab":"juice"}'>${tr('dailyJuice')}</button></div>`) +
     card(tr('savedVerses'), `<p class="muted">${tr('savedVersesCollapsed')}</p>${savedVersesPanel(bookmarks)}`) +
     card(tr('myNotes'), `<p class="muted">${tr('notesCollapsed')}</p>${notesPanel()}`) +
     card(tr('progress'), nh7GrowthHtml(g), 'nh7-growth-card-v458');
@@ -1453,18 +1456,19 @@ function shiftDailyV583(date,days){const d=new Date(date+'T00:00:00Z');d.setUTCD
 async function calendarDailyV583(kind,params,ticket){
  const api=window.NH7PublicDailyV583;if(!api)return null;
  const controller=new AbortController();dailyAbortV583=controller;
- const today=api.localDate();let date=typeof params.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(params.date)?params.date:today;
- try{api.position('word',date,null)}catch{date=today}
+ const today=api.localDate();let date=typeof params.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(params.date)?params.date:today,invalidExact=params.exactDate===true&&date!==params.date;
+ try{api.position('word',date,null)}catch{invalidExact=params.exactDate===true;date=today}
  const saved=params.saved===true, savedKey=saved&&typeof params.copy==='string'?params.copy:null;
  const heading=kind==='word'?tr('dailyWord'):tr('faithProclamation');
  const labelSaved=l223('نسخه‌های ذخیره‌شده','Saved copies','Spremljena izdanja');
  const link=(label,p,disabled=false)=>`<button type="button" class="secondary-btn" data-go="daily" data-params='${html(JSON.stringify({tab:kind,...p}))}' ${disabled?'disabled':''}>${html(label)}</button>`;
- const button=(label,d,disabled=false)=>link(label,{date:d,...(saved?{saved:true,copy:savedKey}:{})},disabled);
+ const button=(label,d,disabled=false)=>link(label,{date:d,...(params.exactDate===true?{exactDate:true}:{}),...(saved?{saved:true,copy:savedKey}:{})},disabled);
  const savedLink=link(labelSaved,{saved:true,date});
  const onlineLink=link(l223('نسخهٔ آنلاین','Online edition','Internetsko izdanje'),{date});
  const offlineNotice=l223('نسخهٔ ذخیره‌شده روی این دستگاه؛ ممکن است نسخهٔ آنلاین جدیدتر باشد.','Copy saved on this device; a newer online edition may exist.','Kopija na ovom uređaju; novije internetsko izdanje može postojati.');
  const failure=()=>({markup:card(heading,'<p role="status">'+html(l223('پیام این روز در دسترس نیست. دوباره تلاش کنید.','The message for this date is unavailable. Try again.','Poruka za ovaj datum nije dostupna. Pokušajte ponovno.'))+'</p>'+button(l223('تلاش دوباره','Try again','Pokušaj ponovno'),date)+(saved?onlineLink:savedLink))});
  try{
+  if(invalidExact)return failure();
   let mod=null;
   if(saved){
    mod=await import('./nh7-daily-source-reader-v583.mjs');routeCheckWave6(ticket);
@@ -1474,7 +1478,7 @@ async function calendarDailyV583(kind,params,ticket){
    }
   }
   let row=saved?await mod.savedDailyRow(savedKey,kind,state.lang,date):await api.read(kind,state.lang,date,{signal:controller.signal});routeCheckWave6(ticket);
-  if(row===null)return null; // Only an absent or not-yet-configured series before activation.
+  if(row===null)return params.exactDate===true||kind==='faith'&&Number(params.day)>365?failure():null; // Never resolve an exact dated intent to unrelated legacy content.
   // Legacy notification links with day numbers choose the day in the current calendar/cycle.
   const day=Number(params.day);
   if(!saved&&row.status==='ready'&&!params.date&&Number.isInteger(day)&&day>=1&&day<=row.position.total&&day!==row.position.day){
@@ -3167,7 +3171,7 @@ function bindDynamic(){
   refreshOfflineButtons().catch(()=>{});
   $$('.reader-verse').forEach(el=>{el.onclick=e=>{if(e.target.closest('button,textarea,input,a,.verse-tools,.verse-note-box'))return;const was=el.classList.contains('verse-selected');$$('.reader-verse.verse-selected').forEach(v=>{v.classList.remove('verse-selected');v.querySelector('.verse-tools')?.classList.add('hidden');v.querySelector('.verse-note-box')?.classList.add('hidden')});if(!was){el.classList.add('verse-selected');el.querySelector('.verse-tools')?.classList.remove('hidden')}};el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();el.click()}}});
   $$('.verse-tools,.verse-note-box').forEach(el=>el.onclick=e=>e.stopPropagation());
-  $$('[data-dailytab]').forEach(el=>el.onclick=()=>{ state.dailyTab=el.dataset.dailytab; navigate('daily',{...state.params,tab:state.dailyTab,...(state.params.saved===true?{copy:null}: {})},true); });
+  $$('[data-dailytab]').forEach(el=>el.onclick=()=>{ state.dailyTab=el.dataset.dailytab; const {exactDate,...rest}=state.params; navigate('daily',{...rest,tab:state.dailyTab,...(state.params.saved===true?{copy:null}: {})},true); });
   $$('[data-save-note]').forEach(el=>el.onclick=()=>{ const content=el.previousElementSibling?.value||''; localStorage.setItem('nh7_note_'+el.dataset.saveNote, content); saveNoteCloud('note_'+el.dataset.saveNote, content).catch(console.warn); el.textContent=tr('saved'); });
   $$('[data-bookmark]').forEach(el=>el.onclick=()=>{if((window.NH7BibleBatchV230?.selected?.size||0)>1)return;let arr=[];try{arr=JSON.parse(localStorage.getItem('nh7_bookmarks')||'[]')}catch(e){}if(!Array.isArray(arr))arr=[];const ref=el.dataset.bookmark,key=el.closest('.reader-verse')?.dataset?.verseKey;let st={};try{st=JSON.parse(localStorage.getItem(key)||'{}')}catch(e){}const on=!(arr.includes(ref)||st.saved===true);arr=on?[...arr,ref]:arr.filter(x=>x!==ref);localStorage.setItem('nh7_bookmarks',JSON.stringify(arr));if(key){st.saved=on;localStorage.setItem(key,JSON.stringify(st));saveProgressCloud(key,st).catch(console.warn)}if(on){saveVerseCloud(ref).catch(console.warn);addPoints(5,'first_verse')}else deleteVerseCloud(ref).catch(console.warn);el.textContent=(on?'★ ':'☆ ')+tr('save');});
   $$('[data-delete-bookmark]').forEach(el=>el.onclick=(ev)=>{ev.stopPropagation();const ref=el.dataset.deleteBookmark;const arr=JSON.parse(localStorage.getItem('nh7_bookmarks')||'[]').filter(x=>String(x)!==String(ref));localStorage.setItem('nh7_bookmarks',JSON.stringify(arr));deleteVerseCloud(ref).catch(console.warn);render(state.route,state.params,true)});

@@ -42,7 +42,8 @@ async function open(raw,restore=false){
  const publicRoute=['home','inbox','settings','meetings','daily','bible'].includes(value.route)&&!value.recipient_uid;
  if(!i.uid&&!publicRoute){remember(value);window.NH7_NAVIGATE?.('account');tell(t('برای باز کردن اعلان وارد حساب مربوط شوید.','Sign in to the notification account to continue.','Prijavite se na račun obavijesti za nastavak.'));return{ok:false,reason:'sign_in_required'}}
  if(!navigator.onLine&&!publicRoute){remember(value);tell(t('برای بررسی دسترسی دوباره آنلاین شوید.','Reconnect to verify access.','Ponovno se povežite za provjeru pristupa.'));return{ok:false,reason:'offline'}}
- const onTarget=value.route==='admin'?C.canonical(history.state?.nh7Notification)===C.canonical(value):history.state?.route===value.route&&C.canonical(history.state?.params||{})===C.canonical(value.params);
+ const navParams=value.route==='daily'&&value.params.date?{...value.params,exactDate:true}:value.params;
+ const onTarget=value.route==='admin'?C.canonical(history.state?.nh7Notification)===C.canonical(value):history.state?.route===value.route&&C.canonical(history.state?.params||{})===C.canonical(navParams);
  if(handled.has(key)&&onTarget&&!restore){forget();return{ok:true,duplicate:true}}
  if(!publicRoute){
   if(window.NH7_NOTIFICATION_WAVE4_BACKEND_READY!==true){forget();unavailable();return{ok:false,reason:'backend_review_required'}}
@@ -57,13 +58,13 @@ async function open(raw,restore=false){
  forget();document.getElementById('nh7NotificationNotice4')?.remove();try{
   if(value.route==='admin')openAdmin(value,record,restore);
   else if(value.route==='audio'&&value.params.item_id){const url=new URL(location.href);url.searchParams.set('sermon',value.params.item_id);history.replaceState(history.state,'',url.href);await window.NH7_NAVIGATE?.('audio',{item:value.params.item_id})}
-  else await window.NH7_NAVIGATE?.(value.route,value.params);
+  else await window.NH7_NAVIGATE?.(value.route,navParams);
   if(ticket!==serial||!same(i))return{ok:false,reason:'stale'};
   if(value.route!=='admin'){const heading=document.querySelector('#view h1,#view h2');if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true})}}
   handled.add(key);if(handled.size>32)handled.delete(handled.values().next().value);return{ok:true};
  }catch(_){unavailable();return{ok:false,reason:'unavailable'}}
 }
-function data(event){const raw=event?.notification?.additionalData||event?.notification?.data||event?.result?.notification?.additionalData||event;return raw?.nh7_intent||(['home','inbox','settings','meetings','audio','school'].includes(raw?.route)?{version:4,route:raw.route,params:{}}:null)}
+function data(event){const raw=event?.notification?.additionalData||event?.notification?.data||event?.result?.notification?.additionalData||event;if(raw?.nh7_intent)return raw.nh7_intent;const scheduled=C?.scheduledDailyIntent(raw?.schedule_key,raw?.zagreb_date);if(scheduled&&window.NH7PublicDailyV583?.hint?.(scheduled.params.tab,t('fa','en','hr'),scheduled.params.date))return scheduled;return ['home','inbox','settings','meetings','audio','school'].includes(raw?.route)?{version:4,route:raw.route,params:{}}:null}
 function hook(O){if(!O||hooks.has(O))return;hooks.add(O);const N=O.Notifications;N?.addEventListener?.('click',e=>{const value=data(e);if(value)void open(value)});N?.addEventListener?.('foregroundWillDisplay',e=>{e.preventDefault?.();const value=C?.intent(data(e));if(!value||value.recipient_uid&&value.recipient_uid!==who().uid)return;const optionalKey=e?.notification?.additionalData?.notificationKey||({inbox:'church_messages',meetings:'meetings',school:'school',daily:({word:'daily_word',faith:'faith',juice:'daily_juice',gratitude:'gratitude'})[value.params?.tab]})[value.route];if(optionalKey&&window.NH7SettingsBatch4&&!window.NH7SettingsBatch4.allows(optionalKey))return;tell(t('اعلان تازه دریافت شد.','A new notification arrived.','Stigla je nova obavijest.'),()=>void open(value))})}
 function resume(){if(!window.NH7_NAVIGATE&&!document.getElementById('adminApp'))return;if(pending&&pending.expires>Date.now())void open(pending.value);else if(pending&&pending.expires<=Date.now())forget()}
 window.addEventListener('nh7-personal-owner-wave2',()=>{serial++;handled.clear();adminDetail=null;document.getElementById('nh7NotificationNotice4')?.remove();document.getElementById('nh7AdminNotificationDetail4')?.remove();if(pending?.value.recipient_uid&&who().uid&&pending.value.recipient_uid!==who().uid)forget();else resume()});
