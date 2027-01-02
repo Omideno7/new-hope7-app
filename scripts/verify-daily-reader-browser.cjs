@@ -3,7 +3,8 @@ const assert=require('node:assert/strict'),crypto=require('node:crypto'),fs=requ
 const base=process.argv[2]||'http://127.0.0.1:8878',sourceDir=process.env.NH7_DAILY_READER_FIXTURE,faithFile=process.env.NH7_DAILY_FAITH_PDF,vendor=process.env.NH7_DAILY_PDF_VENDOR,out=process.env.NH7_DAILY_READER_OUT;
 assert.match(base,/^http:\/\/127\.0\.0\.1:\d+$/);
 const actual=!!(sourceDir&&faithFile&&vendor);
-const manifest=actual?JSON.parse(fs.readFileSync(path.join(sourceDir,'source-segments.review.json'))):null;
+const manifest=actual?JSON.parse(fs.readFileSync(path.join(sourceDir,'source-segments.ui.review.json'))):null;
+if(actual){const original=JSON.parse(fs.readFileSync(path.join(sourceDir,'source-segments.review.json')));assert.deepEqual(manifest.source,original.source);assert.deepEqual(manifest.devotional,original.devotional);assert.equal(manifest.faith.length,435);for(let i=0;i<435;i++){const a=original.faith[i],b=manifest.faith[i];assert.equal(b.post,i+1);assert.deepEqual(b.box,a.box);assert.deepEqual(b.segments.slice(1),a.segments.slice(1));assert.equal(b.segments[0].p,a.segments[0].p);for(const j of [0,2,3])assert.equal(b.segments[0].rect[j],a.segments[0].rect[j]);assert.ok(b.segments[0].rect[1]>a.box[3],'Source post heading excluded');}}
 const sample=Buffer.alloc(1000,32);sample.write('%PDF-1.7\nfixture');const sampleSha=crypto.createHash('sha256').update(sample).digest('hex');
 const source=(kind,day)=>{
  if(!actual)return {sha:sampleSha,bytes:1000,pages:785,segments:[{p:1,rect:[1000,2000,500000,800000]}]};
@@ -56,9 +57,9 @@ const source=(kind,day)=>{
  else{await p.waitForFunction(()=>document.querySelector('[data-daily-status583]')?.textContent.includes('در دسترس نیست'));assert.equal(await pages.count(),0);assert.equal(pdfRequests,0,'Missing trusted vendor never falls back to remote code or file');}
  await go('word','2027-12-31');await read.waitFor();assert.ok((await p.locator('[data-daily-position583]').innerText()).includes('۳۶۵'));assert.equal(await pages.count(),0);
  if(actual){await read.click();await pages.first().waitFor();assert.equal(pdfRequests,1)}
- await go('faith','2028-03-10');await read.waitFor();assert.ok((await p.locator('[data-daily-position583]').innerText()).includes('۴۳۵'));
+ await go('faith','2028-03-10');await read.waitFor();assert.equal(await p.locator('[data-daily-position583]').count(),0,'Faith has no visible post/cycle number');
  if(actual){await read.click();await pages.first().waitFor();assert.equal(pdfRequests,2);if(out){await p.evaluate(()=>{window.scrollTo(0,0);document.getElementById('view')?.scrollTo(0,0)});await p.screenshot({path:path.join(out,'daily-faith-phone.png')})}}
- await go('faith','2028-03-11');await read.waitFor();assert.ok((await p.locator('[data-daily-position583]').innerText()).includes('۱ / ۴۳۵'));
+ await go('faith','2028-03-11');await read.waitFor();assert.equal(await p.locator('[data-daily-position583]').count(),0,'Faith has no visible post/cycle number');
  await go('word','2028-02-29');await read.waitFor();assert.ok((await p.locator('[data-daily-position583]').innerText()).includes('۵۹'));
  // Actual Home shows separate calendar positions after each validated series;
  // a different local date and account first-use cannot truncate Faith at 365.
@@ -70,12 +71,12 @@ const source=(kind,day)=>{
  // and cycle rollover; repeat click on same target cannot duplicate requests.
  const open=v=>p.evaluate(v=>NH7NotificationIntentsWave4.open(v),v);
  const historical=intent('faith',{date:'2028-03-10'});assert.equal((await open(historical)).ok,true);await read.waitFor();assert.equal(requests.at(-1).p_date,'2028-03-10');assert.equal(await p.evaluate(()=>history.state.params.exactDate),true);const beforeDuplicate=requests.length;assert.equal((await open(historical)).duplicate,true);assert.equal(requests.length,beforeDuplicate);
- assert.equal((await open(intent('faith',{date:'2028-03-11'}))).ok,true);await read.waitFor();assert.ok((await p.locator('[data-daily-position583]').innerText()).includes('۱ / ۴۳۵'));
+ assert.equal((await open(intent('faith',{date:'2028-03-11'}))).ok,true);await read.waitFor();assert.equal(await p.locator('[data-daily-position583]').count(),0,'Faith has no visible post/cycle number');
  assert.equal((await open(intent('word',{date:'2028-02-29'}))).ok,true);await read.waitFor();assert.ok((await p.locator('[data-daily-position583]').innerText()).includes('۵۹'));
  // Existing scheduled native payload shape: the shipped hook turns the known
  // public Faith locale into a typed exact date without sending a notification.
  await p.evaluate(()=>{const callbacks={};const hook=window.OneSignalDeferred.find(fn=>fn.name==='hook'&&String(fn).includes('foregroundWillDisplay'));if(!hook)throw Error('missing notification hook');hook({Notifications:{addEventListener:(name,fn)=>callbacks[name]=fn}});window.__dailyLegacyClick=()=>callbacks.click({notification:{additionalData:{route:'daily',schedule_key:'faith',zagreb_date:'2028-03-10'}}})});
- await p.evaluate(()=>window.__dailyLegacyClick());await p.waitForFunction(()=>history.state?.params?.tab==='faith'&&history.state.params.date==='2028-03-10'&&history.state.params.exactDate===true);await read.waitFor();assert.ok((await p.locator('[data-daily-position583]').innerText()).includes('۴۳۵'));
+ await p.evaluate(()=>window.__dailyLegacyClick());await p.waitForFunction(()=>history.state?.params?.tab==='faith'&&history.state.params.date==='2028-03-10'&&history.state.params.exactDate===true);await read.waitFor();assert.equal(await p.locator('[data-daily-position583]').count(),0,'Faith has no visible post/cycle number');
 
  console.log('PASS local midnight Home, separate 365/435 hints, zero Home metadata requests, exact-date notification/de-dup/rollover');
 
@@ -107,7 +108,7 @@ const source=(kind,day)=>{
  await p.evaluate(()=>{window.localStorage.setItem('daily-storage-test-private','unchanged')});
  const beforeOffline=pdfRequests, beforeManifest=downloadRequests;
  await p.reload();await f.ready(p,base);await action('savedDailyList',['word','fa']);await c.setOffline(true); // Module already available; offline web asset packaging is a separate gate.
- await p.evaluate(()=>NH7_NAVIGATE('daily',{tab:'faith',saved:true,date:'2028-03-10'}));await p.waitForSelector('[data-daily-remove583]');assert.equal(await p.locator('[data-daily-remove583]').count(),1);await p.locator('button[data-params*="copy"]').click();await read.waitFor();assert.ok((await p.locator('[data-daily-position583]').innerText()).includes('۴۳۵'));
+ await p.evaluate(()=>NH7_NAVIGATE('daily',{tab:'faith',saved:true,date:'2028-03-10'}));await p.waitForSelector('[data-daily-remove583]');assert.equal(await p.locator('[data-daily-remove583]').count(),1);await p.locator('button[data-params*="copy"]').click();await read.waitFor();assert.equal(await p.locator('[data-daily-position583]').count(),0,'Faith has no visible post/cycle number');
  const wordRow=await action('savedDailyRow',[wordKey,'word','fa','2028-02-29']),faithRow=await action('savedDailyRow',[faithKey,'faith','fa','2028-03-10']);
  assert.equal(wordRow.position.day,59);assert.equal(faithRow.position.day,435);
  assert.equal((await action('savedDailyRow',[faithKey,'faith','fa','2028-03-11'])).position.cycle,'2');
@@ -121,6 +122,9 @@ const source=(kind,day)=>{
  await p.evaluate(()=>NH7_NAVIGATE('daily',{tab:'word',saved:true,date:'2027-01-01'}));await p.waitForSelector('[data-daily-remove583]');p.once('dialog',d=>d.accept());await p.locator('[data-daily-remove583]').click();await p.waitForFunction(()=>!document.querySelector('[data-daily-remove583]'));await assert.rejects(action('savedDailyRow',[wordKey,'word','fa','2027-01-01']),/missing/);
  assert.equal((await action('savedDailyList',['faith','fa'])).length,1);assert.equal(await p.evaluate(()=>localStorage.getItem('daily-storage-test-private')),'unchanged');
  await action('removeDailyOffline',[faithKey,'faith','fa']);assert.deepEqual(await action('savedDailyList',['faith','fa']),[]);
+ const unnecessary=/متن و دعای اصلی بدون تغییر|Original text and prayer preserved|Izvorni tekst i molitva očuvani/;
+ for(const language of ['fa','en','hr']){await p.selectOption('#langSelect',language);for(const kind of ['word','faith']){await go(kind,'2028-03-10');await read.waitFor();assert.equal(await p.locator('[data-daily-position583]').count(),kind==='word'?1:0);assert.doesNotMatch(await p.locator('.nh7-daily583').innerText(),unnecessary);assert.equal(await p.locator('.nh7-daily583 time').getAttribute('datetime'),'2028-03-10');}}
+ console.log('PASS clean online Word/Faith reader in three languages; Word keeps day count, Faith hides its count; source heading crop and 435-day contract preserved');
  console.log('PASS explicit offline daily database: full current manifest, stale rejection, 2 slot preflight, exact date/language, reload/offline bytes and corruption/removal, private storage untouched');
  console.log('PASS daily actual app route: dates/faith cycle/leap, legacy locale, withdrawal no stale, explicit load and cleanup'+(actual?', actual original PDF crop renderer and reused transfer':'; trusted vendor absent fails closed'));
  await c.close();await verifyColdRuntime(b);

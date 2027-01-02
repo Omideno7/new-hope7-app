@@ -134,7 +134,7 @@ public_sermon_ui_hashes={
  'js/nh7-admin-sermon-integrity-v421.js':'91e6d0c97d9d63b93a11aefa757cc88f3430d917292d7bb38b7ddf4f8e5ca3b2',
  'js/nh7-admin-storage-orphan-guard-v510.js':'417ce44d07bc4d76c7b677c3f9139d6ec5970f6f4ebb0a8984968ddfc1c35039',
  'scripts/verify-public-sermon-admin-browser.cjs':'8a12f26ffa8260a4caf96ee05e5c9865e5b6b699fcb8ddbcab8ad075623a7b95',
- 'js/app.js':'3bfc8211f960aca8d3d5d29e4d3c50a2c16f45cebaf6a9db0bb090060d08702c',
+ 'js/app.js':'1fef4c2564d5a5992fe055b88696c50ba9f89b84c48f014b572301054c640ca1',
  'js/nh7-access-bootstrap-v230.js':'2e03fcefd4dbb4f63f1c0c56ec3aeeafc61173474549882e305d456519ab711e',
  'js/nh7-audio-classic-v484.js':'a1423f06da57121965cfc2763780a8cbefb5e9cf1b6df990738150f272cbef59',
  'js/nh7-global-search-direct-v562.js':'2212e170f98d6f904ace0df94d6d8a686a97e109db6be8164f2bed6109518463',
@@ -151,5 +151,5 @@ for p,digest in {'scripts/school_accepted_source_v580.py': '7308ced829505e0a2af5
 exact('scripts/verify-wave8-safety.py',[("from pathlib import Path","from pathlib import Path\nfrom battery_stage1_accepted_source import prior_battery_bytes"),("assert Path(path).read_bytes()==subprocess.check_output(['git','show',BASE+':'+path])","assert prior_battery_bytes(path)==subprocess.check_output(['git','show',BASE+':'+path])")])
 
 # Exact daily source reader, packaging and browser regression; no vendor bytes in the source checkout.
-for p,digest in {'js/nh7-daily-source-reader-v583.mjs': '5ae7ffe00f3ea20fb9225b14e8b991a6dfc125643d14345872a73011f45d8f5e', 'scripts/prepare-daily-pdf-vendor.py': 'a5cf79a54e97e6a36aca1f0d2752f0cf228247e38bd5d8fb6f2a982958432110', 'scripts/verify-daily-reader-browser.cjs': 'f06501ce9ab63e637344a0ee4049b88459f7b66998c99875fad5f80291ae341d'}.items():assert hashlib.sha256(Path(p).read_bytes()).hexdigest()==digest,p
+for p,digest in {'js/nh7-daily-source-reader-v583.mjs': '5ae7ffe00f3ea20fb9225b14e8b991a6dfc125643d14345872a73011f45d8f5e', 'scripts/prepare-daily-pdf-vendor.py': 'a5cf79a54e97e6a36aca1f0d2752f0cf228247e38bd5d8fb6f2a982958432110', 'scripts/verify-daily-reader-browser.cjs': '852cc6a031940abdf26b6fb2a634fb5ee015371840d71c9ac1fd225431e57a3b'}.items():assert hashlib.sha256(Path(p).read_bytes()).hexdigest()==digest,p
 subprocess.run(['node','--check','js/nh7-daily-source-reader-v583.mjs'],check=True)
