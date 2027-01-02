@@ -72,3 +72,64 @@ html.nh7-platform-native,html.nh7-platform-native body {height:100%;overflow:hid
 @media (min-width:768px) and (max-width:1023px) and (min-height:500px){
  .nh7-adaptive570-main[data-batch2-detail=audio] .sermon-list{grid-template-columns:minmax(0,1fr)!important}
 }
+
+/* Actual viewport segments only. The same player tree/engine remains mounted
+   during folding, including its inputs and nonmodal Quick Bible. */
+.nh7p500-fold-art,.nh7p500-fold-controls{display:contents}
+html[data-nh7-fold-player] .nh7p500-full .nh7p500-bg,
+html[data-nh7-fold-player] .nh7p500-full .nh7p500-shade,
+html[data-nh7-fold-player] .nh7p500-full .nh7p500-brandmark{display:none}
+html[data-nh7-fold-player="tabletop"] .nh7p500-full{
+ position:fixed;inset:0!important;width:100%!important;height:100%!important;
+ border-radius:0;overflow:clip;background:var(--nh7p-bg);z-index:1910
+}
+html[data-nh7-fold-player="tabletop"] .nh7p500-sheet{
+ position:static;display:block;max-width:none;min-height:0;width:100%;margin:0;padding:0!important
+}
+html[data-nh7-fold-player="tabletop"] :is(.nh7p500-fold-art,.nh7p500-fold-controls){
+ position:absolute;box-sizing:border-box;min-width:0;overflow:auto;overscroll-behavior:contain;
+ padding-inline:max(16px,var(--nh7-platform-safe-left)) max(16px,var(--nh7-platform-safe-right));
+ background:var(--nh7p-bg);display:flex;flex-direction:column
+}
+html[data-nh7-fold-player="tabletop"] .nh7p500-fold-art{
+ left:var(--nh7-fold-0-x);top:var(--nh7-fold-0-y);width:var(--nh7-fold-0-w);height:var(--nh7-fold-0-h);
+ padding-top:max(8px,var(--nh7-platform-safe-top));padding-bottom:8px;gap:8px
+}
+html[data-nh7-fold-player="tabletop"] .nh7p500-fold-controls{
+ left:var(--nh7-fold-1-x);top:var(--nh7-fold-1-y);width:var(--nh7-fold-1-w);height:var(--nh7-fold-1-h);
+ padding-top:12px;padding-bottom:max(12px,var(--nh7-platform-safe-bottom))
+}
+html[data-nh7-fold-player="tabletop"] .nh7p500-fold-art>*,
+html[data-nh7-fold-player="tabletop"] .nh7p500-fold-controls>*{flex-shrink:0}
+html[data-nh7-fold-player="tabletop"] .nh7p500-cover{
+ margin:0 auto;width:min(78%,320px,max(64px,calc(var(--nh7-fold-0-h) - 145px - var(--nh7-platform-safe-top))));
+ aspect-ratio:1;border-radius:20px;box-shadow:none
+}
+html[data-nh7-fold-player="tabletop"] .nh7p500-meta{margin:0!important;overflow-wrap:anywhere}
+html[data-nh7-fold-player="tabletop"] .nh7p500-meta>*{text-align:center!important}
+html[data-nh7-fold-player="tabletop"] .nh7p500-social{margin-top:0!important}
+html[data-nh7-fold-player] .nh7p500-head button,
+html[data-nh7-fold-player] .nh7p500-main button{min-width:44px!important;min-height:44px!important}
+html[data-nh7-fold-player="tabletop"] .nh7p500-main .big{min-width:58px!important;min-height:58px!important}
+html[data-nh7-fold-player="tabletop"] .nh7p500-tools{
+ display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;width:min(100%,440px)!important;
+ max-width:100%!important;margin-inline:auto!important;gap:8px!important
+}
+html[data-nh7-fold-player="tabletop"] .nh7p500-tools button{
+ width:100%!important;min-width:0!important;max-width:none!important;min-height:50px!important
+}
+html[data-nh7-fold-player="tabletop"] .nh7p500-social button{min-height:44px!important}
+html[data-nh7-fold-player="tabletop"] .nh7p500-seek{min-height:36px!important;margin-top:8px!important}
+html[data-nh7-fold-player="tabletop"] .nh7p500-social-overlay{
+ inset:auto;left:var(--nh7-fold-1-x);top:var(--nh7-fold-1-y);width:var(--nh7-fold-1-w);height:var(--nh7-fold-1-h)
+}
+html[data-nh7-fold-player="tabletop"] .nh7p500-social-sheet{max-height:100%}
+html[data-nh7-fold-player="single"] .nh7p500-full{
+ inset:auto!important;left:var(--nh7-fold-0-x)!important;top:var(--nh7-fold-0-y)!important;
+ width:var(--nh7-fold-0-w)!important;height:var(--nh7-fold-0-h)!important;border-radius:0;z-index:1910
+}
+html[data-nh7-fold-player="single"] .nh7p500-cover{width:min(78%,260px);box-shadow:none}
+html[data-nh7-fold-player="single"] .nh7p500-social-overlay{
+ inset:auto;left:var(--nh7-fold-0-x);top:var(--nh7-fold-0-y);width:var(--nh7-fold-0-w);height:var(--nh7-fold-0-h)
+}
+html[data-nh7-fold-player="single"] .nh7p500-social-sheet{max-height:100%}

@@ -111,9 +111,12 @@ function ensure(){
     <section class="nh7p500-full" data-full hidden>
       <div class="nh7p500-bg" data-bg></div><div class="nh7p500-shade"></div><img class="nh7p500-brandmark" src="assets/new-hope7-logo-512.png" alt="">
       <div class="nh7p500-sheet">
+        <div class="nh7p500-fold-art">
         <header class="nh7p500-head"><button type="button" data-collapse aria-label="${L('جمع کردن','Collapse','Smanji')}">⌄</button><strong>NEW HOPE 7</strong><button type="button" data-close aria-label="${L('بستن','Close','Zatvori')}">×</button></header>
         <img class="nh7p500-cover" data-cover alt="">
         <div class="nh7p500-meta"><strong data-full-title></strong><small data-artist></small></div>
+        </div>
+        <div class="nh7p500-fold-controls">
         <div class="nh7p500-social">
           <button type="button" data-p500-like><span data-like-icon>♡</span><span data-like-label>${L('پسندیدن','Like','Sviđa mi se')}</span> <b data-like-count></b></button>
           <button type="button" data-p500-bless><span>💬</span><span data-bless-label>${L('برکت‌ها','Blessings','Blagoslovi')}</span></button>
@@ -151,6 +154,7 @@ function ensure(){
         <small class="nh7p500-volume-note" data-volume-note>${L('در آیفون، صدای سیستم با دکمه‌های گوشی کنترل می‌شود.','On iPhone, system volume is controlled by the phone buttons.','Na iPhoneu se glasnoća sustava kontrolira tipkama uređaja.')}</small>
         <div class="nh7p500-queue" data-queue-panel><div class="nh7p500-panel-head"><strong data-queue-heading>${L('صف پخش','Up Next','Sljedeće')}</strong><button type="button" data-queue-close>×</button></div><div class="nh7p500-queue-list" data-queue-list></div></div>
         <section class="nh7p500-related" data-related-panel hidden><div class="nh7p500-panel-head"><strong data-related-heading>${L('مرتبط و پیشنهادی','Related & Suggested','Povezano i predloženo')}</strong></div><div class="nh7p500-related-strip" data-related-list></div></section>
+        </div>
       </div>
       <div class="nh7p500-social-overlay" data-social-overlay hidden>
         <button type="button" class="nh7p500-social-backdrop" data-social-close aria-label="${L('بستن','Close','Zatvori')}"></button>
