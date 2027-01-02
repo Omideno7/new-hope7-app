@@ -12,7 +12,10 @@ for(const platform of ['web','ios','android'])for(const mode of ['legacy','publi
  const api=await f.intercept(c,base);
  api.state.delay=async({name:n,data})=>{if(n==='sermons')data.splice(0,data.length,...rows);if(n==='sermon_categories')data.push(...[ca,cb].map((id,i)=>({id,name_fa:name.fa[i],name_en:name.en[i],name_hr:name.hr[i]})))};
  if(mode==='public')api.state.publicSermons=async(body)=>{const l=body.p_language;return{json:{contract:581,language:l,items:rows.filter(r=>!body.p_category||r.category_id===body.p_category).map(r=>({id:r.id,audio_language:l,category_id:r.category_id,category_name:name[l][r.category_id===ca?0:1],title:r['title_'+l],description:'Fixture',duration_seconds:60,published_at:'2026-12-31T12:00:00Z',sort_order:100,cover_url:null})),categories:[{id:ca,name:name[l][0]},{id:cb,name:name[l][1]}],next_cursor:null}}};
- const p=await c.newPage();await p.clock.setFixedTime(new Date('2026-10-18T12:00:00Z'));await f.ready(p,base);
+ // Opening message is asynchronous; test the ordinary acknowledged state,
+ // including delayed initial JSON. Never bypass or hide the actual dialog.
+ await c.route('**/data/app/opening_messages_365.json',async route=>{await new Promise(resolve=>setTimeout(resolve,350));await route.continue()});
+ const p=await c.newPage();await p.clock.setFixedTime(new Date('2026-10-18T12:00:00Z'));await f.ready(p,base,{waitForOpening:true});
  const list=mode==='legacy'?'.nh7-adaptive570-main .sermon-list':'.nh7-public581-list',cats=mode==='legacy'?'.nh7-adaptive570-sidebar':'.nh7-public581-categories';
  for(const l of ['fa','en','hr']){
   await p.setViewportSize({width:820,height:1180});await p.selectOption('#langSelect',l);await p.evaluate(()=>NH7_NAVIGATE('audio'));
@@ -29,7 +32,10 @@ for(const platform of ['web','ios','android'])for(const mode of ['legacy','publi
    await p.waitForTimeout(100);assert.ok(await p.evaluate(()=>__wideCategoryButton===document.querySelector('.nh7-adaptive570-sidebar button')));
    await p.evaluate(()=>{const chip=document.querySelector('.nh7al500-chips button:last-child');chip.replaceWith(chip.cloneNode(true))});
    await p.waitForFunction(()=>__wideCategoryButton!==document.querySelector('.nh7-adaptive570-sidebar button'));
-   const more=last.locator('[data-al-more]');await more.click();const btn=last.locator('[data-sermon-play]');assert.ok(await btn.isVisible());await btn.scrollIntoViewIfNeeded();assert.ok(await btn.evaluate(e=>{const b=e.getBoundingClientRect(),hit=document.elementFromPoint(b.x+b.width/2,b.y+b.height/2);return hit===e||e.contains(hit)}),'Last-row controls not clipped');
+   const more=last.locator('[data-al-more]');await more.click();const btn=last.locator('[data-sermon-play]');assert.ok(await btn.isVisible());await btn.scrollIntoViewIfNeeded();
+   const target=await btn.evaluate(e=>{const b=e.getBoundingClientRect(),hit=document.elementFromPoint(b.x+b.width/2,b.y+b.height/2);return{ok:hit===e||e.contains(hit),width:b.width,height:b.height,hit:hit?.id||hit?.className||null}});
+   assert.ok(target.ok,'Last-row controls not clipped: '+JSON.stringify({platform,l,target}));
+   assert.ok(target.width>=44&&target.height>=44,'Last-row action touch target: '+JSON.stringify(target));
    await last.locator('[data-al-more]').click();
   }
   await p.locator(cats+' button').filter({hasText:name[l][1]}).click();await p.waitForFunction(s=>document.querySelectorAll(s+' [data-sermon-card]').length===12,list);assert.equal(await p.locator(list+' [data-sermon-card]').first().getAttribute('data-sermon-card'),id(14));

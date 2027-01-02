@@ -45,7 +45,7 @@ html.nh7-platform-native,html.nh7-platform-native body {height:100%;overflow:hid
  .nh7-adaptive570-main[data-batch2-detail=audio] .sermon-card-copy>small{font-size:.72rem!important;line-height:1.4!important}
  .nh7-adaptive570-main[data-batch2-detail=audio] .nh7al500-row-actions button{width:44px;min-height:44px}
  .nh7-adaptive570-main[data-batch2-detail=audio] .sermon-card.nh7al500-open .sermon-card-actions{position:static!important;inset:auto!important;flex-wrap:wrap;box-shadow:none}
- .nh7-adaptive570-main[data-batch2-detail=audio] .sermon-card-actions button{min-height:44px}
+ .nh7-adaptive570-main[data-batch2-detail=audio] .sermon-card.nh7al500-open .sermon-card-actions button{min-width:44px!important;min-height:44px!important}
  .nh7-adaptive570-sidebar button{min-height:44px!important}
  .nh7-step-back{position:static!important;inset:auto!important;margin-block-end:12px}
  html.batch2-audio-split .nh7p500-full{inset:auto!important;left:var(--batch2-player-left)!important;top:var(--batch2-player-top)!important;width:var(--batch2-player-width)!important;height:var(--batch2-player-height)!important;border-radius:16px;z-index:1800}

@@ -14,7 +14,7 @@ const book=[rect(0,0,350,900),rect(370,0,350,900)];
   Object.defineProperty(visualViewport,'height',{get:()=>keyboard||innerHeight});
   window.__foldSet=(rows,h=0)=>{segments=rows;keyboard=h;visualViewport.dispatchEvent(new Event('resize'))};
  },platform);
- const api=await f.intercept(ctx,base),p=await ctx.newPage();await p.clock.setFixedTime(new Date('2026-10-18T12:00:00Z'));await f.ready(p,base);
+ const api=await f.intercept(ctx,base),p=await ctx.newPage();await p.clock.setFixedTime(new Date('2026-10-18T12:00:00Z'));await f.ready(p,base,{waitForOpening:true});
   await p.selectOption('#langSelect',l);await p.evaluate(()=>NH7_NAVIGATE('audio'));
   await p.locator('[data-sermon-card] strong').first().click();await p.waitForFunction(()=>NH7_AUDIO_CLASSIC_V400.getState().audio?.src.includes('fixture.wav'));
   await p.locator('.nh7p500 [data-expand]').click();await p.waitForSelector('[data-full]:not([hidden])');

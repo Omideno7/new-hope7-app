@@ -30,5 +30,5 @@ else if(name==='nh7_get_my_school_snapshot_v2110')data={access:{status:state.app
 else if(name==='nh7_inbox_snapshot_v419')data={messages:[{id:'wave6-message',title:'Fixture message',body:'Fixture body',language:body.p_language,delivered_at:'2026-10-14T07:00:00Z'}],receipts:[]};
 else if(name.includes('sermon_social'))data={items:[{sermon_id:SERMON,like_count:0,blessings:[]}]};
 await state.delay({name,body,uid,data});await route.fulfill({json:data});});return{calls,state}}
-async function ready(page,base){await page.goto(base+'/');await page.waitForFunction(()=>window.NH7_NAVIGATE&&window.NH7_MEDIA_PLAYER_V500);if(await page.locator('#amenButton').isVisible())await page.locator('#amenButton').click()}
+async function ready(page,base,{waitForOpening=false}={}){await page.goto(base+'/');await page.waitForFunction(()=>window.NH7_NAVIGATE&&window.NH7_MEDIA_PLAYER_V500);if(waitForOpening||await page.locator('#amenButton').isVisible()){await page.locator('#amenButton').click();if(waitForOpening)await page.locator('#amenGate').waitFor({state:'hidden'})}}
 module.exports={A,B,SERMON,BOOK,jwt,session,seed,intercept,ready};
